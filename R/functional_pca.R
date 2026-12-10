@@ -12,6 +12,23 @@
 #' @param center Logical; whether to center curves before PCA. Default TRUE.
 #' @param scale Logical; whether to scale grid columns before PCA. Default FALSE.
 #' @param method Character; method for FPCA, currently only \code{"pca_on_grid"} is supported.
+#' @param level Which curves to decompose (\code{functional_curves} objects only):
+#'   \code{"treatment"} (default) uses the treatment mean curves in \code{object$curves};
+#'   \code{"ge"} uses one predicted curve per treatment x environment pair, the same
+#'   genotype-by-environment curves used by \code{\link{functional_instability}};
+#'   \code{"interaction"} uses the G x E interaction curves, that is, the G x E curves
+#'   minus additive treatment and environment effects at each time point (the curves
+#'   whose integrated squares give \code{\link{functional_ecovalence}}), a functional
+#'   analogue of the AMMI decomposition. \code{"ge"} and \code{"interaction"} need a
+#'   fit with an \code{environment} and, to be meaningful, a G x E term
+#'   (\code{functional_curves(..., ge_term = "smooth")}).
+#' @param curve_scale Scale of the G x E curves: \code{"response"} or \code{"link"}.
+#'   Default \code{NULL} uses \code{"response"} for \code{level = "ge"} and \code{"link"}
+#'   for \code{level = "interaction"}. Ignored (must be \code{"response"}) for
+#'   \code{level = "treatment"}.
+#' @param ge_method For \code{level = "interaction"}, how the additive effects are
+#'   removed: \code{"lm"} (least squares, handles unbalanced data) or \code{"means"}
+#'   (simple treatment and environment means). See \code{\link{functional_ecovalence}}.
 #' @param ... Additional arguments for future extensions.
 #'
 #' @details
@@ -34,6 +51,10 @@
 #'   \item \code{mean_curve}: Tibble of the mean curve.
 #'   \item \code{reconstructed}: Tibble of reconstructed curves using retained components.
 #'   \item \code{input_curves}: Tibble of original fitted curves.
+#'   \item \code{curve_info}: Tibble linking \code{curve_id} to the treatment and, for
+#'     \code{level = "ge"} or \code{"interaction"}, the environment (curve ids are
+#'     \code{"treatment|environment"}). Useful to colour score plots or to average
+#'     scores by genotype.
 #'   \item \code{pca}: The underlying \code{prcomp} object.
 #'   \item \code{settings}: List of settings used.
 #'   \item \code{call}: The matched call.
@@ -50,6 +71,12 @@
 #' plot(fpca, type = "scores", components = c(1, 2))
 #' 
 #' scores <- get_fpca_scores(fpca)
+#'
+#' # Genotype-by-environment curves and their interaction (needs ge_term)
+#' m_ge <- functional_curves(..., environment = "env", env_smooth = TRUE, ge_term = "smooth")
+#' fpca_ge <- functional_pca(m_ge, level = "ge")
+#' fpca_int <- functional_pca(m_ge, level = "interaction", n_components = 2)
+#' dplyr::left_join(fpca_int$curve_info, fpca_int$scores, by = "curve_id")
 #' }
 #' @export
 functional_pca <- function(object, ...) {
@@ -70,9 +97,22 @@ functional_pca.functional_curves <- function(
     center = TRUE,
     scale = FALSE,
     method = c("pca_on_grid"),
+    level = c("treatment", "ge", "interaction"),
+    curve_scale = NULL,
+    ge_method = c("lm", "means"),
     ...
 ) {
   method <- match.arg(method)
+  level <- match.arg(level)
+  ge_method <- match.arg(ge_method)
+  if (is.null(curve_scale)) {
+    curve_scale <- if (level == "interaction") "link" else "response"
+  }
+  curve_scale <- match.arg(curve_scale, c("response", "link"))
+  if (level == "treatment" && curve_scale != "response") {
+    stop("`curve_scale = \"link\"` is only available with `level = \"ge\"` or `\"interaction\"`.",
+         call. = FALSE)
+  }
   
   if (!inherits(object, "functional_curves")) {
     stop("`object` must be of class 'functional_curves'.")
@@ -97,12 +137,48 @@ functional_pca.functional_curves <- function(
     stop("There must be at least three time points in the common grid.")
   }
   
-  # Reshape to a wide matrix: rows = individual curves, columns = common time grid
-  wide_mat <- pred_trt |>
-    dplyr::select(dplyr::all_of(c(.trt, .time, "mu"))) |>
-    tidyr::pivot_wider(names_from = dplyr::all_of(.time), values_from = "mu")
+  if (level == "treatment") {
+    # Reshape to a wide matrix: rows = individual curves, columns = common time grid
+    id_col <- .trt
+    wide_mat <- pred_trt |>
+      dplyr::select(dplyr::all_of(c(.trt, .time, "mu"))) |>
+      tidyr::pivot_wider(names_from = dplyr::all_of(.time), values_from = "mu")
+    curve_info <- tibble::tibble(curve_id = wide_mat[[.trt]])
+    curve_info[[.trt]] <- wide_mat[[.trt]]
+  } else {
+    # Genotype-by-environment curves (the same as in functional_instability()),
+    # or their interaction residuals after removing additive genotype and
+    # environment effects at each time point (the curves behind functional_ecovalence()).
+    .env <- object$vars$environment
+    if (is.null(.env) || is.null(object$gam) || is.null(object$observed_data)) {
+      stop("`level = \"", level, "\"` needs a `functional_curves()` fit with an `environment`.",
+           call. = FALSE)
+    }
+    if (!.fc_has_ge(object)) {
+      warning("The fitted model has no genotype-by-environment term, so treatments share the ",
+              "same environment effects on the link scale. Refit `functional_curves()` with ",
+              "`ge_term = \"smooth\"` (and usually `env_smooth = TRUE`).", call. = FALSE)
+    }
+    ge <- .fc_ge_curves(object, time_grid = t_grid)
+    if (level == "interaction") {
+      ge <- .fc_ge_interaction(ge, scale = curve_scale, method = ge_method)
+      ge$.value <- ge$r
+    } else {
+      ge$.value <- if (curve_scale == "link") ge$eta else ge$mu
+    }
+    id_col <- "curve_id"
+    ge$curve_id <- paste(ge$geno, ge$env, sep = "|")
+    wide_mat <- ge |>
+      dplyr::select(dplyr::all_of(c("curve_id", "time", ".value"))) |>
+      tidyr::pivot_wider(names_from = "time", values_from = ".value")
+    info <- dplyr::distinct(ge, .data$curve_id, .data$geno, .data$env)
+    curve_info <- tibble::tibble(curve_id = wide_mat$curve_id)
+    idx <- match(curve_info$curve_id, info$curve_id)
+    curve_info[[.trt]] <- info$geno[idx]
+    curve_info[[.env]] <- info$env[idx]
+  }
   
-  curve_ids <- wide_mat[[.trt]]
+  curve_ids <- wide_mat[[id_col]]
   
   if (length(unique(curve_ids)) < 2) {
     stop("There must be at least two curves.")
@@ -121,6 +197,11 @@ functional_pca.functional_curves <- function(
   
   # Variance explained
   eigenvalues <- pca_res$sdev^2
+  if (sum(eigenvalues) < sqrt(.Machine$double.eps)) {
+    stop("The curves have no variation to decompose", 
+         if (level == "interaction") " (no genotype-by-environment interaction in the fitted model)", ".",
+         call. = FALSE)
+  }
   prop_var <- eigenvalues / sum(eigenvalues)
   cum_var <- cumsum(prop_var)
   
@@ -184,7 +265,7 @@ functional_pca.functional_curves <- function(
   
   # Input curves
   input_tbl <- wide_mat |>
-    dplyr::rename(curve_id = !!.trt) |>
+    dplyr::rename(curve_id = dplyr::all_of(id_col)) |>
     tidyr::pivot_longer(
       cols = -curve_id,
       names_to = "time",
@@ -204,7 +285,10 @@ functional_pca.functional_curves <- function(
     method = method,
     n_retained = k,
     time_var = .time,
-    trt_var = .trt
+    trt_var = .trt,
+    level = level,
+    curve_scale = curve_scale,
+    ge_method = if (level == "interaction") ge_method else NULL
   )
   
   out <- list(
@@ -214,6 +298,7 @@ functional_pca.functional_curves <- function(
     mean_curve = mean_curve_tbl,
     reconstructed = recon_combined,
     input_curves = input_tbl,
+    curve_info = curve_info,
     pca = pca_res,
     settings = settings,
     call = match.call()
@@ -226,6 +311,9 @@ functional_pca.functional_curves <- function(
 #' @export
 print.r4pde_functional_pca <- function(x, ...) {
   cat("A functional_pca object\n")
+  if (!is.null(x$settings$level) && x$settings$level != "treatment") {
+    cat("Curve level:", x$settings$level, paste0("(", x$settings$curve_scale, " scale)"), "\n")
+  }
   cat("Number of curves:", nrow(x$scores), "\n")
   cat("Number of time points:", nrow(x$mean_curve), "\n")
   cat("Number of retained FPCs:", x$settings$n_retained, "\n")

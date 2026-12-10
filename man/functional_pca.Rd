@@ -15,6 +15,9 @@ functional_pca(object, ...)
   center = TRUE,
   scale = FALSE,
   method = c("pca_on_grid"),
+  level = c("treatment", "ge", "interaction"),
+  curve_scale = NULL,
+  ge_method = c("lm", "means"),
   ...
 )
 
@@ -42,6 +45,26 @@ functional_pca(object, ...)
 \item{scale}{Logical; whether to scale grid columns before PCA. Default FALSE.}
 
 \item{method}{Character; method for FPCA, currently only \code{"pca_on_grid"} is supported.}
+
+\item{level}{Which curves to decompose (\code{functional_curves} objects only):
+\code{"treatment"} (default) uses the treatment mean curves in \code{object$curves};
+\code{"ge"} uses one predicted curve per treatment x environment pair, the same
+genotype-by-environment curves used by \code{\link{functional_instability}};
+\code{"interaction"} uses the G x E interaction curves, that is, the G x E curves
+minus additive treatment and environment effects at each time point (the curves
+whose integrated squares give \code{\link{functional_ecovalence}}), a functional
+analogue of the AMMI decomposition. \code{"ge"} and \code{"interaction"} need a
+fit with an \code{environment} and, to be meaningful, a G x E term
+(\code{functional_curves(..., ge_term = "smooth")}).}
+
+\item{curve_scale}{Scale of the G x E curves: \code{"response"} or \code{"link"}.
+Default \code{NULL} uses \code{"response"} for \code{level = "ge"} and \code{"link"}
+for \code{level = "interaction"}. Ignored (must be \code{"response"}) for
+\code{level = "treatment"}.}
+
+\item{ge_method}{For \code{level = "interaction"}, how the additive effects are
+removed: \code{"lm"} (least squares, handles unbalanced data) or \code{"means"}
+(simple treatment and environment means). See \code{\link{functional_ecovalence}}.}
 }
 \value{
 An object of class \code{"r4pde_functional_pca"} containing:
@@ -52,6 +75,10 @@ An object of class \code{"r4pde_functional_pca"} containing:
 \item \code{mean_curve}: Tibble of the mean curve.
 \item \code{reconstructed}: Tibble of reconstructed curves using retained components.
 \item \code{input_curves}: Tibble of original fitted curves.
+\item \code{curve_info}: Tibble linking \code{curve_id} to the treatment and, for
+\code{level = "ge"} or \code{"interaction"}, the environment (curve ids are
+\code{"treatment|environment"}). Useful to colour score plots or to average
+scores by genotype.
 \item \code{pca}: The underlying \code{prcomp} object.
 \item \code{settings}: List of settings used.
 \item \code{call}: The matched call.
@@ -86,5 +113,11 @@ plot(fpca, type = "components")
 plot(fpca, type = "scores", components = c(1, 2))
 
 scores <- get_fpca_scores(fpca)
+
+# Genotype-by-environment curves and their interaction (needs ge_term)
+m_ge <- functional_curves(..., environment = "env", env_smooth = TRUE, ge_term = "smooth")
+fpca_ge <- functional_pca(m_ge, level = "ge")
+fpca_int <- functional_pca(m_ge, level = "interaction", n_components = 2)
+dplyr::left_join(fpca_int$curve_info, fpca_int$scores, by = "curve_id")
 }
 }

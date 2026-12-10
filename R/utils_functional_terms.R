@@ -173,3 +173,114 @@
   set.seed(seed)
   code
 }
+
+#' Predict genotype-by-environment curves from a functional_curves fit
+#'
+#' One curve per observed treatment x environment pair on `time_grid`, with
+#' the environment and G x E terms included. Experimental-unit random effects
+#' are averaged out, unless the units are the treatment x environment curves,
+#' in which case they are kept as the G x E term. Shared by
+#' functional_instability(), functional_ecovalence() and
+#' functional_pca(level = "ge").
+#'
+#' @return A tibble with columns `geno`, `env`, `time`, `mu` and `eta`.
+#' @noRd
+.fc_ge_curves <- function(object, time_grid = NULL, n_time = 200) {
+  dat <- object$observed_data
+  v <- object$vars
+  trt_c <- v$treatment
+  env_c <- v$environment
+  time_c <- v$time
+  if (is.null(env_c)) {
+    stop("Genotype-by-environment curves need a `functional_curves()` fit with an `environment`.",
+         call. = FALSE)
+  }
+  if (!all(c(trt_c, env_c, time_c) %in% names(dat))) {
+    stop(sprintf("`observed_data` must contain columns `%s`, `%s`, and `%s`.",
+                 trt_c, env_c, time_c), call. = FALSE)
+  }
+
+  unit_c <- v$unit
+  ge_c <- v$ge
+  keep_unit <- !is.null(unit_c) && .fc_unit_matches_ge(object)
+  pair_cols <- unique(c(trt_c, env_c,
+                        if (!is.null(ge_c) && ge_c %in% names(dat)) ge_c,
+                        if (keep_unit) unit_c))
+  pairs <- dplyr::distinct(dat, dplyr::across(dplyr::all_of(pair_cols)))
+
+  if (is.null(time_grid)) {
+    time_grid <- seq(min(dat[[time_c]], na.rm = TRUE),
+                     max(dat[[time_c]], na.rm = TRUE),
+                     length.out = n_time)
+  }
+  time_df <- tibble::tibble(time_grid)
+  names(time_df) <- time_c
+
+  newdata <- tidyr::expand_grid(pairs, time_df)
+  newdata <- .fc_fill_newdata(newdata, object)
+  excl <- if (keep_unit) character(0) else .fc_random_terms(object)$unit
+
+  mod <- object$gam
+  eta <- as.numeric(mgcv::predict.gam(mod, newdata = newdata, type = "link", exclude = excl))
+
+  tibble::tibble(
+    geno = newdata[[trt_c]],
+    env  = newdata[[env_c]],
+    time = newdata[[time_c]],
+    mu   = as.numeric(mod$family$linkinv(eta)),
+    eta  = eta
+  )
+}
+
+#' Genotype-by-environment interaction curves
+#'
+#' At each time point, the residual of an additive genotype + environment fit
+#' to the G x E curves: `r_ge(t) = y_ge(t) - a_g(t) - b_e(t)`. With
+#' `method = "means"` the double-centred residual from simple genotype and
+#' environment means is used, `y_ge - ybar_g. - ybar_.e + ybar_..`, which is
+#' the same as the additive fit when every genotype is in every environment.
+#'
+#' @param curves Output of `.fc_ge_curves()`.
+#' @param scale `"link"` (uses `eta`) or `"response"` (uses `mu`).
+#' @return `curves` with an added column `r`.
+#' @noRd
+.fc_ge_interaction <- function(curves, scale = c("link", "response"),
+                               method = c("lm", "means")) {
+  scale <- match.arg(scale)
+  method <- match.arg(method)
+  ycol <- if (scale == "link") "eta" else "mu"
+  curves$.y <- curves[[ycol]]
+  curves$geno <- factor(curves$geno)
+  curves$env <- factor(curves$env)
+  if (method == "lm") {
+    curves <- curves |>
+      dplyr::group_by(.data$time) |>
+      dplyr::mutate(r = as.numeric(stats::residuals(stats::lm(.y ~ geno + env)))) |>
+      dplyr::ungroup()
+  } else {
+    curves <- curves |>
+      dplyr::group_by(.data$time) |>
+      dplyr::mutate(.m = mean(.data$.y)) |>
+      dplyr::group_by(.data$time, .data$geno) |>
+      dplyr::mutate(.mg = mean(.data$.y)) |>
+      dplyr::group_by(.data$time, .data$env) |>
+      dplyr::mutate(.me = mean(.data$.y)) |>
+      dplyr::ungroup() |>
+      dplyr::mutate(r = .data$.y - .data$.mg - .data$.me + .data$.m) |>
+      dplyr::select(-dplyr::all_of(c(".m", ".mg", ".me")))
+  }
+  dplyr::select(curves, -dplyr::all_of(".y"))
+}
+
+#' Trapezoidal integral of y over x (NA-safe)
+#' @noRd
+.fc_trapz <- function(x, y) {
+  ok <- !(is.na(x) | is.na(y))
+  x <- x[ok]
+  y <- y[ok]
+  if (length(x) < 2) return(NA_real_)
+  ord <- order(x)
+  x <- x[ord]
+  y <- y[ord]
+  sum(diff(x) * (utils::head(y, -1) + utils::tail(y, -1)) / 2)
+}

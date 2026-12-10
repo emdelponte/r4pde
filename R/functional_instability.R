@@ -150,45 +150,6 @@ functional_instability.functional_curves <- function(x,
   sum(diff(x) * (head(y, -1) + tail(y, -1)) / 2)
 }
 
-  predict_geno_env_curves <- function(dat, mod, trt_c, env_c, time_c, n_time = 200) {
-    # Curve-level terms: G x E terms are kept; unit random effects are kept only
-    # when units are the treatment x environment curves, otherwise averaged out.
-    unit_c <- x$vars$unit
-    ge_c <- x$vars$ge
-    keep_unit <- !is.null(unit_c) && .fc_unit_matches_ge(x)
-    pair_cols <- unique(c(trt_c, env_c,
-                          if (!is.null(ge_c) && ge_c %in% names(dat)) ge_c,
-                          if (keep_unit) unit_c))
-    pairs <- dat %>%
-      dplyr::distinct(dplyr::across(dplyr::all_of(pair_cols)))
-
-    time_seq <- seq(
-      min(dat[[time_c]], na.rm = TRUE),
-      max(dat[[time_c]], na.rm = TRUE),
-      length.out = n_time
-    )
-
-    time_df <- tibble::tibble(time_seq)
-    names(time_df) <- time_c
-
-    newdata <- tidyr::expand_grid(pairs, time_df)
-    newdata <- .fc_fill_newdata(newdata, x)
-    excl <- if (keep_unit) character(0) else .fc_random_terms(x)$unit
-
-    eta <- as.numeric(mgcv::predict.gam(mod, newdata = newdata, type = "link", exclude = excl))
-    mu  <- mod$family$linkinv(eta)
-
-    newdata <- newdata %>%
-      dplyr::select(dplyr::all_of(c(trt_c, env_c, time_c))) %>%
-      dplyr::mutate(mu = as.numeric(mu), eta = as.numeric(eta))
-
-    names(newdata)[names(newdata) == trt_c] <- "geno"
-    names(newdata)[names(newdata) == env_c] <- "env"
-    names(newdata)[names(newdata) == time_c] <- "time"
-
-    newdata
-  }
-
   calc_nfi_general <- function(curves) {
     mean_curve <- curves %>%
       dplyr::group_by(geno, time) %>%
@@ -312,7 +273,7 @@ functional_instability.functional_curves <- function(x,
             call. = FALSE)
   }
 
-  curves <- predict_geno_env_curves(dat, x$gam, trt_col, env_col, time_col, n_time = n_time)
+  curves <- .fc_ge_curves(x, n_time = n_time)
   out <- calc_nfi_general(curves)
 
   if (!is.null(env_sep)) {
