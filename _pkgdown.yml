@@ -68,6 +68,7 @@ reference:
       - functional_pca_clusters
       - functional_resistance
       - functional_instability
+      - functional_ecovalence
       - reconstruct_curves
       - suggest_k
       - plot_curves
