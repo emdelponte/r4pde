@@ -59,8 +59,11 @@ AFSD <- function(df) {
   # Threshold the adjacency matrix
   adj_thresholded <- adj <= sqrt(2)  # Consider cells touching diagonally as well
 
-  # Create graph and find clusters
-  g <- igraph::graph_from_adjacency_matrix(adj_thresholded, mode = "undirected")
+  # Create graph and find clusters. The diagonal (each cell to itself) is
+  # ignored: self-loops do not affect components, and igraph >= 3.0.0 rejects
+  # odd diagonal entries for undirected graphs.
+  g <- igraph::graph_from_adjacency_matrix(adj_thresholded, mode = "undirected",
+                                           diag = FALSE)
   clusters <- igraph::components(g)
 
   # Calculate proportion of diseased plants
