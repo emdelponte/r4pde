@@ -13,6 +13,9 @@
 ## Minor improvements
 - `get_era5()` returns two new columns, `elevation` (elevation used by Open-Meteo for the temperature correction) and `model`, warns when all values for a location are missing (ERA5-Land has no data over water; try `models = "era5"` for coastal points), returns `NA` instead of `-Inf`/`NaN` for days without data, and validates `direction`.
 
+## Bug fixes
+- `AFSD()` works with igraph 3.0.0: the diagonal of the adjacency matrix is ignored (`diag = FALSE`) when building the graph of diseased cells; igraph 3.0.0 counts undirected self-loops twice and rejected the matrix (#10).
+
 # r4pde 0.2.3
 
 ## New features
