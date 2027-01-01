@@ -176,6 +176,52 @@ It can also decompose instability into spatial (location-driven) and temporal (y
 
 ---
 
+## 7. Disease Suppression Profiles with Known Truth: `simulate_dsp_data()`
+
+**Scientific question:** *Can treatments with the same AUDPC differ in when and for how long they suppress disease?*
+
+A Disease Suppression Profile (DSP) is the difference between the untreated and the treated disease curves, $DSP_j(t) = y_c(t) - y_j(t)$, in percentage points. Its integral is the protected area, and
+
+$$\int DSP_j(t)\,dt = AUDPC_c - AUDPC_j,$$
+
+so treatments with the same AUDPC have the same protected area and the same relative control $1 - AUDPC_j / AUDPC_c$, whatever the timing of their suppression. `simulate_dsp_data(scenario = "equal_audpc")` builds early, persistent and late profiles whose realized AUDPC is calibrated, after the biological constraints (severity between 0 and the control, non-decreasing disease), to half the control AUDPC.
+
+```{r sim-equal}
+sim <- simulate_dsp_data(scenario = "equal_audpc", noise_sd = 2, n_rep = 4,
+                         threshold = 5, return_truth = TRUE, seed = 123)
+# True descriptors from the dense latent curves
+sim$truth_metrics
+# Calibration of the realized AUDPC
+sim$diagnostics$calibration[, c("treatment", "target_audpc", "realized_audpc", "rel_error")]
+```
+
+The three treatments have the same AUDPC and protected area but differ in maximum suppression, persistence above 5 pp and temporal centroid. With `equal_final = TRUE` the final severity is equalized as well, so neither scalar separates the treatments.
+
+```{r sim-plot, fig.alt = "True disease suppression profiles of three treatments with equal AUDPC"}
+library(ggplot2)
+ggplot(subset(sim$truth_curves, treatment != "Control"),
+       aes(time, dsp_true, colour = treatment)) +
+  geom_line(linewidth = 1) +
+  labs(x = "Time (days)", y = "Disease suppression (pp)", colour = NULL) +
+  theme_r4pde()
+```
+
+The simulated observations feed the analysis directly, and the estimated descriptors can be joined with the truth by treatment. `sampled_truth_metrics` gives the noise-free descriptors at the assessment times, which separates the error due to the assessment schedule from that due to noise and estimation.
+
+```{r sim-fsp, message = FALSE, warning = FALSE}
+fsp <- functional_suppression_profiles(
+  data = sim$data, reference = "Control", time = "time", response = "severity",
+  treatment = "treatment", threshold = 5, k = 3
+)
+merge(fsp$summary[, c("treatment", "protected_area", "persistence", "centroid")],
+      sim$sampled_truth_metrics[, c("treatment", "protected_area", "persistence", "centroid")],
+      by = "treatment", suffixes = c("_est", "_true"))
+```
+
+The scenarios `"single_application"` and `"multiple_applications"` simulate one intervention or a programme of interventions that slow the epidemic, with contrasting residual profiles. They are illustrative and phenomenological, not models of fungicide pharmacokinetics.
+
+---
+
 ## Summary
 
 The `{r4pde}` functional analysis API provides a coherent, principled alternative to scalar disease metrics. By chaining modular functions:

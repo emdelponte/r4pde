@@ -286,9 +286,15 @@ functional_suppression_profiles <- function(
   } else {
     final_k <- k
     clusters <- stats::cutree(hc, k = final_k)
-    if (final_k > 1 && requireNamespace("cluster", quietly = TRUE)) {
+    # The silhouette is undefined when every treatment is its own profile
+    # (k equal to the number of treatments); cluster::silhouette() returns NA.
+    if (final_k > 1 && final_k < n_treatments && requireNamespace("cluster", quietly = TRUE)) {
       sil_obj <- cluster::silhouette(clusters, stats::as.dist(dist_mat))
-      sil_avg <- mean(sil_obj[, "sil_width"])
+      if (is.matrix(sil_obj)) {
+        sil_avg <- mean(sil_obj[, "sil_width"])
+      } else {
+        sil_obj <- NULL
+      }
     }
   }
   
