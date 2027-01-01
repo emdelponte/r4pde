@@ -20,6 +20,8 @@ Imports:
     cluster,
     dplyr,
     ggplot2,
+    grDevices,
+    grid,
     igraph,
     lubridate,
     mgcv,

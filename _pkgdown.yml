@@ -101,6 +101,8 @@ reference:
       - functional_contrast
       - functional_summary
       - functional_suppression_profiles
+      - plot_dsp_summary
+      - summary_dsp_table
       - rank_dsp
       - plot_dsp
       - plot_dsp_rank_heatmap

@@ -1,11 +1,10 @@
 #' Plot functional suppression profiles
 #'
 #' @param x An object of class \code{"functional_suppression_profiles"}.
-#' @param type Character string specifying the plot type. One of \code{"dendrogram"}, \code{"profiles"}, \code{"heatmap"}, \code{"rank"}, or \code{"all"}.
+#' @param type Character string specifying the plot type. One of \code{"dendrogram"}, \code{"profiles"}, \code{"heatmap"}, \code{"rank"}, \code{"all"}, or \code{"summary"} (graphical table of conventional and functional results, see \code{\link{plot_dsp_summary}}).
 #' @param show_cut Logical; whether to display the cluster cut height in dendrogram. Default is \code{TRUE}.
 #' @param show_points Logical; whether to overlay observed DSP values as points in the profiles plot. Default is \code{FALSE}.
-#' @param show_points Logical; whether to overlay observed DSP values as points in the profiles plot. Default is \code{FALSE}.
-#' @param ... Additional arguments passed to specific plot functions.
+#' @param ... Additional arguments passed to specific plot functions, such as the arguments of \code{\link{plot_dsp_summary}} for \code{type = "summary"}.
 #'
 #' @details 
 #' The plot method visualizes the components of a Functional Suppression Profile. 
@@ -18,7 +17,7 @@
 #' @export
 plot.functional_suppression_profiles <- function(
     x,
-    type = c("dendrogram", "profiles", "heatmap", "rank", "all"),
+    type = c("dendrogram", "profiles", "heatmap", "rank", "all", "summary"),
     show_cut = TRUE,
     show_points = FALSE,
     ...
@@ -29,6 +28,8 @@ plot.functional_suppression_profiles <- function(
     stop("Package 'ggplot2' is required.")
   }
   
+  if (type == "summary") return(plot_dsp_summary(x, ...))
+
   # Get dendrogram order
   hc <- x$hclust
   dend_order <- hc$labels[hc$order]
@@ -142,6 +143,10 @@ plot.functional_suppression_profiles <- function(
       
     metric_levels <- c("protected_area", "max_suppression", "persistence", "centroid", "mean_rank")
     metric_labels <- c("Area", "Maximum", "Persistence", "Timing", "Rank")
+    # other metrics chosen with `rank_metrics` keep their own names
+    other <- setdiff(gsub("^rank_", "", unique(rank_long$metric)), metric_levels)
+    metric_levels <- append(metric_levels, other, after = 4)
+    metric_labels <- append(metric_labels, gsub("_", " ", other), after = 4)
     
     rank_long <- rank_long |>
       dplyr::mutate(
