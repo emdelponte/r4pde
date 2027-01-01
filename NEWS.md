@@ -24,6 +24,7 @@
 - `get_era5()` returns two new columns, `elevation` (elevation used by Open-Meteo for the temperature correction) and `model`, warns when all values for a location are missing (ERA5-Land has no data over water; try `models = "era5"` for coastal points), returns `NA` instead of `-Inf`/`NaN` for days without data, and validates `direction`.
 
 ## Bug fixes
+- `plot()` with `type = "profiles"` (also in `type = "all"`) draws the fitted suppression curves in the units of the response. With severity in percent the curves were drawn as proportions, so the axis was 100 times too small and the observed contrasts of `show_points = TRUE` did not match them. Estimates, distances and profiles are unchanged.
 - `functional_suppression_profiles()` no longer fails when `k` equals the number of treatments (every treatment its own profile): the silhouette, undefined in that case, is returned as `NA`.
 - `AFSD()` works with igraph 3.0.0: the diagonal of the adjacency matrix is ignored (`diag = FALSE`) when building the graph of diseased cells; igraph 3.0.0 counts undirected self-loops twice and rejected the matrix (#10).
 

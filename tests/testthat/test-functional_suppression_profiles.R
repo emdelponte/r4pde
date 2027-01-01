@@ -253,3 +253,23 @@ test_that("functional_suppression_profiles handles environments, ge_term and cus
     "ignored when `by_environment = TRUE`"
   )
 })
+
+test_that("fitted profiles and observed contrasts are drawn on the same scale", {
+  d <- simulate_dsp_data(seed = 123)
+  layers <- function(d, ...) {
+    x <- suppressMessages(suppressWarnings(functional_suppression_profiles(
+      d, reference = "Control", k = 2, ...)))
+    p <- plot(x, type = "profiles", show_points = TRUE)
+    data <- ggplot2::ggplot_build(p)$data
+    is_geom <- function(g) which(vapply(p$layers, function(l) class(l$geom)[1] == g, NA))
+    list(x = x, line = data[[is_geom("GeomLine")]], point = data[[is_geom("GeomPoint")]])
+  }
+  a <- layers(d)
+  expect_equal(max(a$line$y), 100 * max(a$x$dsp_curves$curves$mu))
+  expect_equal(max(a$line$y) / max(a$point$y), 1, tolerance = 0.15)
+  # data in proportion stay in proportion
+  d$severity <- d$severity / 100
+  b <- layers(d, threshold = 0.05)
+  expect_equal(max(b$line$y), max(b$x$dsp_curves$curves$mu))
+  expect_equal(max(b$line$y) / max(b$point$y), 1, tolerance = 0.15)
+})

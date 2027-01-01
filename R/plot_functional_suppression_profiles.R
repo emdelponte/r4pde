@@ -12,8 +12,8 @@
 #' The heatmap is ordered by the dendrogram to help interpret these functional groups 
 #' using summary metrics.
 #'
-#' With \code{curve_model = "plot"}, the profiles are drawn in the units of the
-#' response with pointwise confidence bands.
+#' The profiles are drawn in the units of the response, such as percentage
+#' points, with pointwise confidence bands for \code{curve_model = "plot"}.
 #'
 #' @return A \code{ggplot} object or a list of \code{ggplot} objects.
 #'
@@ -45,9 +45,10 @@ plot.functional_suppression_profiles <- function(
   
   # Profiles
   p_profiles <- function() {
-    has_band <- "mu_lower" %in% names(x$dsp_curves$curves)
-    # the plot-level model is drawn on the scale of the response, with its band
-    df_smooth <- if (has_band) .dsp_response_curves(x$dsp_curves, x$contrast) else x$dsp_curves$curves
+    # functional_curves() models a proportion; draw the curves on the scale of
+    # the response, as the observed contrasts
+    df_smooth <- .dsp_response_curves(x$dsp_curves, x$contrast)
+    has_band <- "mu_lower" %in% names(df_smooth)
     df_obs <- x$contrast
     time_var <- x$parameters$time
     trt_var <- x$parameters$treatment
