@@ -11,7 +11,8 @@ functional_summary(
   treatment = "treatment",
   group = NULL,
   threshold = 0,
-  positive_only = TRUE
+  positive_only = TRUE,
+  persistence_rule = c("complete", "linear")
 )
 }
 \arguments{
@@ -28,6 +29,12 @@ functional_summary(
 \item{threshold}{Numeric; minimum suppression threshold for calculating persistence. Default is 0.}
 
 \item{positive_only}{Logical; if \code{TRUE}, negative DSP values are set to 0 before area/centroid calculations. Default is \code{TRUE}.}
+
+\item{persistence_rule}{How to measure the time above the threshold:
+\code{"complete"} (default) sums the sampling intervals with DSP above the
+threshold at both ends; \code{"linear"} also counts the part above the
+threshold of the intervals that cross it, located by linear interpolation.
+With sparse assessments \code{"complete"} underestimates the duration.}
 }
 \value{
 A \code{tibble} with one row per group/treatment containing:
@@ -36,9 +43,9 @@ A \code{tibble} with one row per group/treatment containing:
 \item \code{mean_suppression}: Temporal mean of DSP(t).
 \item \code{max_suppression}: Maximum value of DSP(t).
 \item \code{time_max_suppression}: Time at which maximum suppression occurs.
-\item \code{persistence}: Total duration where DSP(t) > threshold: the
-summed length of the sampling intervals with DSP above the threshold at
-both ends, so gaps below the threshold are not counted.
+\item \code{persistence}: Total duration where DSP(t) > threshold, as
+defined by \code{persistence_rule}. Gaps below the threshold are not
+counted.
 \item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
 \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.

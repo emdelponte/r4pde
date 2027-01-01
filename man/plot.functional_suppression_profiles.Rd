@@ -34,4 +34,7 @@ The plot method visualizes the components of a Functional Suppression Profile.
 The dendrogram defines the Functional Suppression Profiles based on temporal similarity.
 The heatmap is ordered by the dendrogram to help interpret these functional groups
 using summary metrics.
+
+With \code{curve_model = "plot"}, the profiles are drawn in the units of the
+response with pointwise confidence bands.
 }

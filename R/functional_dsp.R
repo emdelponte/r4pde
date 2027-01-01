@@ -198,6 +198,11 @@ trapz_vec_internal <- function(x, y) {
 #' @param treatment Character string naming the treatment column.
 #' @param group Optional character vector of grouping variables.
 #' @param threshold Numeric; minimum suppression threshold for calculating persistence. Default is 0.
+#' @param persistence_rule How to measure the time above the threshold:
+#'   \code{"complete"} (default) sums the sampling intervals with DSP above the
+#'   threshold at both ends; \code{"linear"} also counts the part above the
+#'   threshold of the intervals that cross it, located by linear interpolation.
+#'   With sparse assessments \code{"complete"} underestimates the duration.
 #' @param positive_only Logical; if \code{TRUE}, negative DSP values are set to 0 before area/centroid calculations. Default is \code{TRUE}.
 #'
 #' @return A \code{tibble} with one row per group/treatment containing:
@@ -206,9 +211,9 @@ trapz_vec_internal <- function(x, y) {
 #'   \item \code{mean_suppression}: Temporal mean of DSP(t).
 #'   \item \code{max_suppression}: Maximum value of DSP(t).
 #'   \item \code{time_max_suppression}: Time at which maximum suppression occurs.
-#'   \item \code{persistence}: Total duration where DSP(t) > threshold: the
-#'     summed length of the sampling intervals with DSP above the threshold at
-#'     both ends, so gaps below the threshold are not counted.
+#'   \item \code{persistence}: Total duration where DSP(t) > threshold, as
+#'     defined by \code{persistence_rule}. Gaps below the threshold are not
+#'     counted.
 #'   \item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
 #'   \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 #'   \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.
@@ -239,8 +244,10 @@ functional_summary <- function(
     treatment = "treatment",
     group = NULL,
     threshold = 0,
-    positive_only = TRUE
+    positive_only = TRUE,
+    persistence_rule = c("complete", "linear")
 ) {
+  persistence_rule <- match.arg(persistence_rule)
   df <- tibble::as_tibble(object)
   
   if (inherits(object, "functional_dsp")) {
@@ -281,7 +288,8 @@ functional_summary <- function(
         idx <- which.max(y)
         if (length(idx) > 0) t[idx[1]] else NA_real_
       },
-      persistence = time_above_internal(.data[[time]], .data[[response]], threshold),
+      persistence = time_above_internal(.data[[time]], .data[[response]], threshold,
+                                        persistence_rule),
       centroid = {
         t <- .data[[time]]
         y <- .data[[response]]
@@ -531,12 +539,19 @@ plot_dsp_rank_heatmap <- function(
 #' this equals the span from the first to the last time point above the
 #' threshold; intervals inside a gap are not counted.
 #' @noRd
-time_above_internal <- function(t, y, threshold) {
+time_above_internal <- function(t, y, threshold, rule = "complete") {
   ok <- !is.na(t) & !is.na(y)
   t <- t[ok]; y <- y[ok]
   o <- order(t); t <- t[o]; y <- y[o]
   if (length(t) < 2) return(0)
   above <- y > threshold
   both <- above[-1] & above[-length(above)]
-  sum(diff(t)[both])
+  total <- sum(diff(t)[both])
+  if (rule == "linear") {
+    a <- y[-length(y)]
+    b <- y[-1]
+    cross <- xor(above[-1], above[-length(above)])
+    total <- total + sum(diff(t)[cross] * (pmax(a, b)[cross] - threshold) / abs(a - b)[cross])
+  }
+  total
 }

@@ -14,6 +14,9 @@ print.functional_suppression_profiles <- function(x, ...) {
   cat("Treatments:", n_treatments + 1, "\n") # +1 for reference
   cat("Profiles:", n_profiles, "\n")
   cat("Distance: functional distance among smoothed DSP curves\n")
+  if (identical(x$parameters$curve_model, "plot")) {
+    cat("Curves: GAM of plot severities, reference minus treatment\n")
+  }
   cat("Persistence threshold:", x$parameters$threshold, "\n\n")
   
   # Top treatments

@@ -30,7 +30,8 @@ first. The reference is always the last row.}
 \code{"observed"} (treatment mean contrasts at the assessment times) or
 \code{"smoothed"} (curves fitted by \code{\link[=functional_curves]{functional_curves()}}). The default is
 \code{"observed"}, except in the joint analysis of several environments, where
-only the fitted curves are available.}
+only the fitted curves are available, and with \code{curve_model = "plot"},
+where \code{"smoothed"} are the curves of the plot-level model.}
 
 \item{environment}{Name of the environment, for a result of
 \code{by_environment = TRUE}.}
@@ -41,14 +42,17 @@ when experimental units were not identified), \code{audpc}, \code{final_severity
 \code{efficacy}, \code{statistical_letters}, \code{protected_area}, \code{max_suppression},
 \code{time_max_suppression}, \code{persistence}, \code{persistence_limited}, \code{centroid},
 \code{mean_rank}, \code{profile}, \code{audpc_observed}, \code{final_severity_observed},
-\code{efficacy_basis} and \code{curve_source}.
+\code{efficacy_basis} and \code{curve_source}. With \code{curve_model = "plot"} and the
+smoothed curves, also \code{protected_area_lower}, \code{protected_area_upper},
+\code{persistence_lower}, \code{persistence_upper}, \code{centroid_lower} and
+\code{centroid_upper}, the limits at the chosen \code{conf_level}.
 }
 \description{
 One row per treatment with the conventional outcomes (AUDPC, final severity,
 control efficacy and, when available, statistical letters) and the functional
 descriptors of the Disease Suppression Profiles. It is the table drawn by
 \code{\link[=plot_dsp_summary]{plot_dsp_summary()}}; all columns are unrounded, so it can be written to a
-file with \code{\link[utils:write.csv]{utils::write.csv()}}.
+file with \code{\link[utils:write.table]{utils::write.csv()}}.
 }
 \details{
 Control efficacy is \verb{100 * (1 - outcome / reference outcome)}; negative values

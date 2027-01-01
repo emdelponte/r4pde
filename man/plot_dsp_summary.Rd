@@ -69,7 +69,8 @@ column.}
 \code{"observed"} (treatment mean contrasts at the assessment times) or
 \code{"smoothed"} (curves fitted by \code{\link[=functional_curves]{functional_curves()}}). The default is
 \code{"observed"}, except in the joint analysis of several environments, where
-only the fitted curves are available.}
+only the fitted curves are available, and with \code{curve_model = "plot"},
+where \code{"smoothed"} are the curves of the plot-level model.}
 
 \item{persistence_as}{\code{"time"} (default, time units of the data) or
 \code{"percent"} of the observation period.}
@@ -137,7 +138,8 @@ disease than in the reference) is drawn below zero in a contrasting colour.
 The curves and the functional columns always come from the same
 \code{curve_source}, named in the caption. The fitted curves cannot be negative,
 because \code{\link[=functional_curves]{functional_curves()}} models suppression as a proportion; the
-caption says so when negative contrasts were observed.
+caption says so when negative contrasts were observed. The curves of
+\code{curve_model = "plot"} have no such bound.
 
 A persistence followed by \code{+} is limited by the observation period:
 suppression was still above the threshold at the last assessment.
