@@ -241,15 +241,17 @@ plot_dsp_summary <- function(
                              time_num(tab$time_max_suppression))
   limited <- tab$persistence_limited %in% TRUE & is.finite(tab$persistence)
   if (show_persistence) {
+    # the sign is set against the number, as in 77+, and the digits stay aligned
+    plus_space <- -0.006
     thr_lab <- paste(thr, if (relative || !percent) "" else "pp")
     if (persistence_as == "time") {
       add("persistence", "Persistence", trimws(paste(time_unit, "above", thr_lab)),
           time_num(tab$persistence), suffix = ifelse(limited, "+", ""),
-          suffix_colour = pal[["secondary"]], space = 0.015)
+          space = plus_space)
     } else {
       add("persistence", "Persistence", trimws(paste("% of period above", thr_lab)),
           num(100 * tab$persistence / diff(span), d1), suffix = ifelse(limited, "+", ""),
-          suffix_colour = pal[["secondary"]], space = 0.015)
+          space = plus_space)
     }
   }
   if (show_centroid) add("centroid", "Centroid", paste0("(", time_unit, ")"), num(tab$centroid, d1))
@@ -399,6 +401,7 @@ plot_dsp_summary <- function(
   # ---- caption ----
   auto_caption <- .dsp_caption(x, tab, reference_label, efficacy_basis, curve_source, letters_on, show_control,
                                show_sparkline, show_persistence && any(limited),
+                               show_centroid || order_by == "centroid",
                                show_mean_rank || order_by == "mean_rank", show_profile,
                                if (show_sparkline) lim, pp, time_unit)
   if (identical(caption, "auto")) caption <- auto_caption
@@ -499,7 +502,7 @@ plot_dsp_summary <- function(
 }
 
 .dsp_caption <- function(x, tab, reference_label, basis, curve_source, letters_on, show_control, show_sparkline,
-                         limited, rank, profile, lim, pp, time_unit) {
+                         limited, centroid, rank, profile, lim, pp, time_unit) {
   p <- x$parameters
   what <- if (basis == "audpc") "AUDPC" else "final severity"
   out <- character()
@@ -533,7 +536,10 @@ plot_dsp_summary <- function(
   if (curve_source == "smoothed" && any(x$contrast$DSP < 0, na.rm = TRUE)) {
     out <- c(out, "Fitted curves are bounded at zero, although some observed contrasts were negative.")
   }
-  if (limited) out <- c(out, "+ Suppression still above the threshold at the last assessment: persistence is limited by the observation period.")
+  if (limited) out <- c(out, paste(
+    "A plus sign (+) after persistence: suppression was still above the threshold at the last",
+    "assessment, so persistence is limited by the observation period."))
+  if (centroid) out <- c(out, "Centroid: mean time of suppression, weighted by the magnitude of suppression.")
   if (rank && length(p$rank_metrics) > 0) {
     lab <- gsub("_", " ", p$rank_metrics)
     lab <- paste0(lab, ifelse(p$rank_higher[p$rank_metrics], "", " (lower is better)"))
