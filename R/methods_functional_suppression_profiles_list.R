@@ -49,9 +49,12 @@ print.summary.functional_suppression_profiles_list <- function(x, ...) {
 #'
 #' @param x An object of class \code{"functional_suppression_profiles_list"}.
 #' @param ... Additional arguments passed to \code{plot.functional_suppression_profiles}.
+#' @param environment Optional name of one environment to plot.
 #'
-#' @return A list of ggplot objects, one for each environment.
+#' @return A list of ggplot objects, one for each environment, or a single
+#'   ggplot object when \code{environment} is given.
 #' @export
-plot.functional_suppression_profiles_list <- function(x, ...) {
+plot.functional_suppression_profiles_list <- function(x, ..., environment = NULL) {
+  if (!is.null(environment)) return(plot(.dsp_pick_environment(x, environment), ...))
   lapply(x, plot, ...)
 }

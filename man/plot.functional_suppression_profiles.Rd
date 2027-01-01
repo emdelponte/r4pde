@@ -6,7 +6,7 @@
 \usage{
 \method{plot}{functional_suppression_profiles}(
   x,
-  type = c("dendrogram", "profiles", "heatmap", "rank", "all"),
+  type = c("dendrogram", "profiles", "heatmap", "rank", "all", "summary"),
   show_cut = TRUE,
   show_points = FALSE,
   ...
@@ -15,13 +15,13 @@
 \arguments{
 \item{x}{An object of class \code{"functional_suppression_profiles"}.}
 
-\item{type}{Character string specifying the plot type. One of \code{"dendrogram"}, \code{"profiles"}, \code{"heatmap"}, \code{"rank"}, or \code{"all"}.}
+\item{type}{Character string specifying the plot type. One of \code{"dendrogram"}, \code{"profiles"}, \code{"heatmap"}, \code{"rank"}, \code{"all"}, or \code{"summary"} (graphical table of conventional and functional results, see \code{\link{plot_dsp_summary}}).}
 
 \item{show_cut}{Logical; whether to display the cluster cut height in dendrogram. Default is \code{TRUE}.}
 
 \item{show_points}{Logical; whether to overlay observed DSP values as points in the profiles plot. Default is \code{FALSE}.}
 
-\item{...}{Additional arguments passed to specific plot functions.}
+\item{...}{Additional arguments passed to specific plot functions, such as the arguments of \code{\link{plot_dsp_summary}} for \code{type = "summary"}.}
 }
 \value{
 A \code{ggplot} object or a list of \code{ggplot} objects.

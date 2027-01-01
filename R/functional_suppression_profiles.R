@@ -53,7 +53,59 @@
 #' @param hclust_method Character string specifying the hierarchical clustering method. Default is \code{"average"}.
 #' @param k Integer specifying the number of functional profiles to create, or \code{"auto"} (default). When \code{"auto"}, the optimal number of profiles is estimated by maximizing the average silhouette width.
 #' @param cut_height Numeric specifying the cut height for clustering. If provided, overrides \code{k}.
-#' @param ... Additional arguments passed to \code{\link{functional_contrast}}.
+#' @param rank_metrics Optional character vector of the metrics that enter the mean functional
+#'   rank. \code{NULL} (default) ranks \code{metrics}, all with higher values as better, as in
+#'   earlier versions. Metrics left out, such as the centroid, stay in the results as
+#'   descriptors.
+#' @param rank_direction Optional named character vector giving the preferred direction,
+#'   \code{"higher"} or \code{"lower"}, of the metrics in \code{rank_metrics}. When
+#'   \code{rank_metrics} is used, area, maximum and persistence metrics default to
+#'   \code{"higher"}; any other metric, including \code{"centroid"}, needs an explicit
+#'   direction, because neither early nor late suppression is better in general.
+#' @param block Optional name of the block column. Each treatment within a block is an
+#'   experimental unit unless \code{plot_id} is given.
+#' @param plot_id Optional name of the column that identifies the experimental units (plots).
+#'   Each unit must have one treatment and one block.
+#' @param inference Statistical inference on the plot-level AUDPC and final severity:
+#'   \code{"none"} (default) or \code{"tukey"}. See Details.
+#' @param design Experimental design for \code{inference = "tukey"}: \code{"rcbd"} (used when
+#'   \code{block} is given) or \code{"crd"}, which must be requested explicitly and needs
+#'   \code{plot_id}.
+#' @param alpha Significance level of the comparisons. Default is \code{0.05}.
+#' @param comparisons Optional data frame with treatment comparisons from another model, for
+#'   example a mixed model across environments. It needs one row per treatment, including the
+#'   reference, with the treatment, the estimated mean (\code{estimate}, \code{mean} or
+#'   \code{emmean}) on the original scale and the grouping letters (\code{letters},
+#'   \code{letter} or \code{.group}); \code{se}, \code{lower} and \code{upper} are optional. A
+#'   column \code{outcome} tells \code{"audpc"} (assumed when absent) from
+#'   \code{"final_severity"}. With \code{by_environment = TRUE} it also needs the
+#'   environment column.
+#' @param ... Additional arguments passed to \code{\link{functional_contrast}} and
+#'   \code{\link{functional_curves}}.
+#'
+#' @section Conventional outcomes and statistical inference:
+#' AUDPC (trapezoidal rule, actual assessment times) and final severity are computed for each
+#' experimental unit, identified by \code{plot_id} or by treatment and block. Without either,
+#' they are computed from the treatment mean curves and no replication is reported. Units that
+#' were not assessed at both ends of the observation window get no AUDPC, with a warning, so
+#' that areas over different periods are never compared; gaps inside the window are
+#' integrated linearly.
+#'
+#' With \code{inference = "tukey"}, each outcome is analysed with
+#' \code{lm(outcome ~ treatment + block)}, or \code{lm(outcome ~ treatment)} for
+#' \code{design = "crd"}. Estimated marginal means of all treatments, including the reference,
+#' are compared with Tukey-adjusted pairwise tests, and the letter \code{a} marks the lowest
+#' mean. The models assume independent experimental units, additive block effects and
+#' approximately normal residuals with equal variance; they are kept in
+#' \code{inference$outcomes$audpc$model} and \code{inference$outcomes$final_severity$model} for
+#' diagnostics such as \code{plot()}. Severity data often have a smaller variance under strong
+#' control, so check the residuals. Repeated assessments are never used as replicates. Each
+#' treatment needs at least two units; when the analysis is not possible a warning gives the
+#' reason and no letters are produced. Treatments that share a letter did not differ at level
+#' \code{alpha}, which does not show that they are equivalent.
+#'
+#' Plots of several environments are not pooled: use \code{by_environment = TRUE} for one
+#' analysis per environment, or \code{comparisons} for model-based means across environments.
 #'
 #' @return A list of class \code{"functional_suppression_profiles"} containing:
 #' \itemize{
@@ -69,11 +121,18 @@
 #'   \item \code{summary}: A tibble with functional summary metrics.
 #'   \item \code{ranking}: A tibble with metric rankings.
 #'   \item \code{cluster_summary}: A tibble combining metrics, ranks, and cluster assignments.
+#'   \item \code{summary_table}: The numerical summary of \code{\link{summary_dsp_table}}, with
+#'     conventional outcomes and functional descriptors.
+#'   \item \code{conventional}: A list with \code{plot_data} (AUDPC and final severity per
+#'     experimental unit) and the treatment means.
+#'   \item \code{inference}: A list with the method, design, \code{alpha} and, per outcome, the
+#'     estimated means, letters, pairwise comparisons and fitted model, or the reason why
+#'     inference is not available.
 #'   \item \code{parameters}: A list of input parameters.
 #' }
 #'
 #' @export
-#' @seealso \code{\link{functional_contrast}}, \code{\link{functional_curves}}, \code{\link{functional_distances}}, \code{\link{functional_summary}}, \code{\link{rank_dsp}}, \code{\link{plot_dendrogram}}
+#' @seealso \code{\link{functional_contrast}}, \code{\link{functional_curves}}, \code{\link{functional_distances}}, \code{\link{functional_summary}}, \code{\link{rank_dsp}}, \code{\link{plot_dendrogram}}, \code{\link{plot_dsp_summary}}, \code{\link{summary_dsp_table}}
 #'
 #' @examples
 #' \dontrun{
@@ -122,6 +181,14 @@ functional_suppression_profiles <- function(
     hclust_method = "average",
     k = "auto",
     cut_height = NULL,
+    rank_metrics = NULL,
+    rank_direction = NULL,
+    block = NULL,
+    plot_id = NULL,
+    inference = c("none", "tukey"),
+    design = NULL,
+    alpha = 0.05,
+    comparisons = NULL,
     ...
 ) {
   
@@ -138,6 +205,8 @@ functional_suppression_profiles <- function(
   }
 
   ge_term <- match.arg(ge_term)
+  inference <- match.arg(inference)
+  rank_spec <- .dsp_rank_spec(metrics, rank_metrics, rank_direction)
   if (!is.character(treatment) || length(treatment) != 1L || !treatment %in% names(data)) {
     stop(sprintf("Treatment column '%s' not found in data.", treatment))
   }
@@ -156,6 +225,10 @@ functional_suppression_profiles <- function(
       stop(sprintf("Environment column '%s' not found in data.", environment))
     }
     
+    if (is.data.frame(comparisons) && !environment %in% names(comparisons)) {
+      stop(sprintf("`comparisons` needs the environment column '%s' when `by_environment = TRUE`.",
+                   environment), call. = FALSE)
+    }
     env_levels <- unique(as.character(data[[environment]]))
     res_list <- lapply(env_levels, function(env_level) {
       env_data <- data[data[[environment]] == env_level, , drop = FALSE]
@@ -174,12 +247,30 @@ functional_suppression_profiles <- function(
         hclust_method = hclust_method,
         k = k,
         cut_height = cut_height,
+        rank_metrics = rank_metrics,
+        rank_direction = rank_direction,
+        block = block,
+        plot_id = plot_id,
+        inference = inference,
+        design = design,
+        alpha = alpha,
+        comparisons = if (is.data.frame(comparisons)) {
+          comparisons[as.character(comparisons[[environment]]) == env_level, , drop = FALSE]
+        } else comparisons,
         ...
       )
     })
     names(res_list) <- env_levels
     class(res_list) <- "functional_suppression_profiles_list"
     return(res_list)
+  }
+
+  design <- .dsp_check_design(data, treatment, block, plot_id, environment,
+                              inference, design, alpha)
+  trt_order <- if (is.factor(data[[treatment]])) {
+    levels(droplevels(data[[treatment]]))
+  } else {
+    unique(as.character(stats::na.omit(data[[treatment]])))
   }
 
   # Ensure treatment is character to avoid issues
@@ -198,6 +289,13 @@ functional_suppression_profiles <- function(
     ...
   )
   
+  conventional <- .dsp_conventional(
+    data = data, reference = reference, time = time, response = response,
+    treatment = treatment, environment = environment, trts = trt_order,
+    block = block, plot_id = plot_id, inference = inference, design = design,
+    alpha = alpha, comparisons = comparisons
+  )
+
   # Step 2: Functional curves for DSP
   # functional_curves uses character variables for column names
   dsp_curves <- functional_curves(
@@ -325,13 +423,8 @@ functional_suppression_profiles <- function(
     # functional_curves() models the response as a proportion; return the fitted
     # curves to the scale of `response` so that `threshold` and the metrics have
     # the same units as in the analysis without environment.
-    resp_scale <- dsp_curves$settings$response_scale
-    dsp_obs <- suppressWarnings(max(contrast[["DSP"]], na.rm = TRUE))
-    scale_back <- if (identical(resp_scale, "percent") || (is.finite(dsp_obs) && dsp_obs > 1)) 100 else 1
-    curves_resp <- dsp_curves$curves
-    curves_resp[["mu"]] <- curves_resp[["mu"]] * scale_back
     summary_df <- functional_summary(
-      object = curves_resp,
+      object = .dsp_response_curves(dsp_curves, contrast),
       time = time,
       response = "mu",
       treatment = treatment,
@@ -350,19 +443,21 @@ functional_suppression_profiles <- function(
   # Step 7: Ranking
   # Only use metrics that exist in summary_df
   available_metrics <- intersect(metrics, names(summary_df))
+  ranked_metrics <- intersect(rank_spec$metrics, names(summary_df))
   if (length(available_metrics) < length(metrics)) {
     missing <- setdiff(metrics, names(summary_df))
     warning("Some metrics are missing from the summary and will be dropped: ", paste(missing, collapse = ", "))
   }
   
-  if (length(available_metrics) > 0) {
+  if (length(ranked_metrics) > 0) {
     ranking <- rank_dsp(
       summary_data = summary_df,
-      metrics = available_metrics
+      metrics = ranked_metrics,
+      higher_is_better = rank_spec$higher[ranked_metrics]
     )
     
     # Extract only ranking variables and rename average_rank to mean_rank
-    rank_cols <- intersect(names(ranking), c(paste0("rank_", available_metrics), "average_rank"))
+    rank_cols <- intersect(names(ranking), c(paste0("rank_", ranked_metrics), "average_rank"))
     ranking <- ranking |>
       dplyr::select(dplyr::all_of(c(treatment, rank_cols)))
     
@@ -433,9 +528,19 @@ functional_suppression_profiles <- function(
         dist_method = dist_method,
         hclust_method = hclust_method,
         k = k,
-        cut_height = cut_height
-      )
+        cut_height = cut_height,
+        rank_metrics = ranked_metrics,
+        rank_higher = rank_spec$higher,
+        block = block,
+        plot_id = plot_id,
+        severity_scale = conventional$severity_scale,
+        contrast_type = contrast$contrast_type[1]
+      ),
+      conventional = conventional[c("plot_data", "scalar", "treatments")],
+      inference = conventional$inference
     ),
     class = "functional_suppression_profiles"
   )
+  res$summary_table <- .dsp_table(res, "efficacy", "audpc", .dsp_resolve_source(res, NULL))
+  invisible(res)
 }

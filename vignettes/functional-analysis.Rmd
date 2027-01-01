@@ -222,6 +222,84 @@ The scenarios `"single_application"` and `"multiple_applications"` simulate one 
 
 ---
 
+## 8. Communicating functional suppression profiles in fungicide efficacy trials
+
+**Scientific question:** *Which treatments controlled the disease better, which differed statistically, and how did suppression develop during the epidemic?*
+
+`plot(fsp, type = "summary")` answers the three questions in one table. The example is a simulated randomized complete block trial with four illustrative programmes and an untreated control. `block` and `plot_id` identify the experimental units, and `inference = "tukey"` asks for the comparison of treatments.
+
+```{r summary-fit, message = FALSE, warning = FALSE}
+trial <- simulate_dsp_data(
+  scenario = "multiple_applications",
+  application_times = c(0, 14, 28, 42, 56, 70, 84, 98),
+  times = c(seq(0, 98, by = 14), 105, 112, 119),
+  profiles = list(
+    "Programme A" = list(magnitude = 0.55, duration = 9, decay = 0.08),
+    "Programme B" = list(magnitude = 0.50, duration = 9, decay = 0.08),
+    "Programme C" = list(magnitude = 0.55, duration = 7, decay = 0.10,
+                         application_times = c(0, 14, 28, 42)),
+    "Programme D" = list(magnitude = 0.45, duration = 7, decay = 0.10,
+                         application_times = c(56, 70))
+  ),
+  n_rep = 4, noise_sd = 4, block_sd = 2, rho = 0.95, seed = 123
+)
+has_inference <- requireNamespace("emmeans", quietly = TRUE) &&
+  requireNamespace("multcompView", quietly = TRUE)
+fsp_trial <- functional_suppression_profiles(
+  data = trial, reference = "Control", time = "time", response = "severity",
+  treatment = "treatment", block = "rep", plot_id = "plot_id", threshold = 5,
+  inference = if (has_inference) "tukey" else "none",
+  rank_metrics = c("protected_area", "max_suppression", "persistence")
+)
+```
+
+```{r summary-plot, fig.width = 11, fig.height = 4.3, out.width = "100%", fig.alt = "Table with control efficacy, AUDPC with letters, miniature suppression profile, maximum suppression and persistence of four programmes and the control"}
+plot(fsp_trial, type = "summary")
+```
+
+The numbers are available, unrounded, as a data frame:
+
+```{r summary-table}
+fsp_trial$summary_table[, c("treatment", "audpc", "efficacy", "statistical_letters",
+                            "max_suppression", "persistence", "centroid", "mean_rank")]
+```
+
+**How to read it.** Rows are ordered by control efficacy, the percentage reduction of AUDPC relative to the untreated reference, which is always the last row (a reference named "Control" is labelled "Untreated"; see `reference_label`). All miniature profiles share the same time and suppression scales, so heights and timing can be compared between rows. The grey line is zero suppression and the dotted line the persistence threshold; negative suppression is drawn below zero in another colour.
+
+**Conventional and functional columns complement each other.** AUDPC and efficacy say how much disease was avoided in total. The profile, maximum suppression and persistence say how it was avoided. Over the same period and with signed differences, the protected area equals the AUDPC contrast, so it is hidden by default. In the equal-AUDPC example of the previous section, the conventional columns hardly separate the treatments and the functional columns do:
+
+```{r summary-equal, message = FALSE, warning = FALSE, fig.width = 11, fig.height = 3.8, out.width = "100%", fig.alt = "Summary table of three treatments with similar AUDPC and different suppression profiles"}
+fsp_equal <- functional_suppression_profiles(
+  data = sim$data, reference = "Control", block = "rep", plot_id = "plot_id", threshold = 5,
+  k = 3, inference = if (has_inference) "tukey" else "none"
+)
+plot(fsp_equal, type = "summary", show_centroid = TRUE)
+```
+
+**Where the letters come from.** AUDPC is computed for each plot, and the plot values are analysed with `lm(audpc ~ treatment + block)`. Estimated means are compared with Tukey-adjusted tests, including the reference. Repeated assessments of a plot are not replicates. Treatments that share a letter did not differ at the chosen `alpha`; this is not evidence that they are equivalent. The fitted model is in `fsp_trial$inference$outcomes$audpc$model`, and its residuals should be checked, because severity often varies less under strong control. Letters from another analysis, such as a mixed model across trials, can be supplied with `comparisons`. Plots of several environments are never pooled as replicates: use `by_environment = TRUE` and choose the trial with `plot(..., type = "summary", environment = "Trial_01")`.
+
+**Functional profiles and mean rank are not significance tests.** Profile membership groups curves of similar shape by clustering their distances, and mean rank averages the ranks of several descriptors. Two treatments can belong to different profiles without a detected difference in AUDPC, or differ in AUDPC within one profile. Above, `rank_metrics` leaves the centroid out of the rank and keeps it as a descriptor.
+
+**Persistence depends on the threshold** and on the assessment times. A higher threshold gives a shorter persistence, so the threshold is part of the column heading and should be reported. A `+` marks treatments still above the threshold at the last assessment, for which persistence is limited by the observation period.
+
+**Persistence is not residual activity.** It is the time during which the treated epidemic stayed clearly below the untreated one. Disease avoided early keeps the curves apart long after a fungicide has lost its activity, and the difference also depends on how fast the untreated epidemic grows and when it levels off.
+
+**The best timing depends on the context.** An early centroid may be desirable when early infection limits yield, and a late one when late epidemics threaten grain filling. Neither is better in general, so `rank_direction` must be given to rank by centroid.
+
+**Observed and smoothed summaries.** By default the profiles and the descriptors are those of the treatment means at the assessment times. With `curve_source = "smoothed"` both come from the fitted curves. Smoothing reduces noise and gives times between assessments, but it can lower sharp maxima, and the fitted curves cannot be negative. The caption names the source, and the two are never mixed in one figure.
+
+**For a manuscript**, `caption = NULL` removes the caption, and `attr(p, "caption")` returns its text for the figure legend.
+
+```{r summary-smooth, fig.width = 11, fig.height = 4.3, out.width = "100%", fig.alt = "Summary table drawn from the smoothed suppression curves, with centroid and mean rank"}
+p <- plot(fsp_trial, type = "summary", curve_source = "smoothed",
+          show_centroid = TRUE, show_mean_rank = TRUE, order_by = "mean_rank")
+p
+# recommended size, in inches, for ggsave()
+attr(p, "figure_size")
+```
+
+---
+
 ## Summary
 
 The `{r4pde}` functional analysis API provides a coherent, principled alternative to scalar disease metrics. By chaining modular functions:

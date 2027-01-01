@@ -4,15 +4,18 @@
 \alias{plot.functional_suppression_profiles_list}
 \title{Plot a list of functional suppression profiles}
 \usage{
-\method{plot}{functional_suppression_profiles_list}(x, ...)
+\method{plot}{functional_suppression_profiles_list}(x, ..., environment = NULL)
 }
 \arguments{
 \item{x}{An object of class \code{"functional_suppression_profiles_list"}.}
 
 \item{...}{Additional arguments passed to \code{plot.functional_suppression_profiles}.}
+
+\item{environment}{Optional name of one environment to plot.}
 }
 \value{
-A list of ggplot objects, one for each environment.
+A list of ggplot objects, one for each environment, or a single
+ggplot object when \code{environment} is given.
 }
 \description{
 Plot a list of functional suppression profiles
