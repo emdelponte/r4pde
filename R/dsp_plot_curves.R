@@ -101,10 +101,12 @@
     band <- apply(S, 1, q)
     area <- .dsp_trapz_cols(grid, S)
     ar <- q(area)
-    # the centroid is a ratio: without a clearly non-zero area it has no
-    # useful interval
-    ce <- if (ar[1] <= 0 && ar[2] >= 0) c(NA_real_, NA_real_) else
-      q(.dsp_trapz_cols(grid, grid * S) / area)
+    # the centroid is a ratio: when the area is close to zero in part of the
+    # draws it is unstable and its limits can leave the observation window
+    ce <- q(.dsp_trapz_cols(grid, grid * S) / area)
+    if ((ar[1] <= 0 && ar[2] >= 0) || ce[1] < lim[1] || ce[2] > lim[2]) {
+      ce <- c(NA_real_, NA_real_)
+    }
     pe <- q(.dsp_persistence_cols(grid, S, threshold))
     list(
       curve = tibble::tibble(!!treatment := l, !!time := grid, mu = s / scale,
