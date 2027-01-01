@@ -58,7 +58,8 @@
 #' The curves and the functional columns always come from the same
 #' `curve_source`, named in the caption. The fitted curves cannot be negative,
 #' because [functional_curves()] models suppression as a proportion; the
-#' caption says so when negative contrasts were observed.
+#' caption says so when negative contrasts were observed. The curves of
+#' `curve_model = "plot"` have no such bound.
 #'
 #' A persistence followed by `+` is limited by the observation period:
 #' suppression was still above the threshold at the last assessment.
@@ -524,6 +525,8 @@ plot_dsp_summary <- function(
   }
   curves <- if (curve_source == "observed") {
     "treatment mean contrasts at the assessment times (observed)"
+  } else if (.dsp_is_plot_model(x)) {
+    "difference between the curves of the reference and of each treatment, from a GAM of plot severities"
   } else "fitted suppression curves (smoothed)"
   if (show_sparkline) {
     out <- c(out, sprintf(
@@ -533,8 +536,11 @@ plot_dsp_summary <- function(
   } else {
     out <- c(out, sprintf("Functional descriptors: %s.", curves))
   }
-  if (curve_source == "smoothed" && any(x$contrast$DSP < 0, na.rm = TRUE)) {
+  if (curve_source == "smoothed" && !.dsp_is_plot_model(x) && any(x$contrast$DSP < 0, na.rm = TRUE)) {
     out <- c(out, "Fitted curves are bounded at zero, although some observed contrasts were negative.")
+  }
+  if (curve_source == "observed" && identical(p$persistence_rule, "linear")) {
+    out <- c(out, "Persistence includes the part above the threshold of the intervals that cross it (linear interpolation).")
   }
   if (limited) out <- c(out, paste(
     "A plus sign (+) after persistence: suppression was still above the threshold at the last",

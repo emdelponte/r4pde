@@ -30,6 +30,11 @@ functional_suppression_profiles(
   design = NULL,
   alpha = 0.05,
   comparisons = NULL,
+  curve_model = c("contrast", "plot"),
+  persistence_rule = c("complete", "linear"),
+  conf_level = 0.95,
+  n_draws = 1000,
+  seed = 1,
   ...
 )
 }
@@ -115,8 +120,28 @@ column \code{outcome} tells \code{"audpc"} (assumed when absent) from
 \code{"final_severity"}. With \code{by_environment = TRUE} it also needs the
 environment column.}
 
+\item{curve_model}{Model of the smoothed suppression curves: \code{"contrast"} (default)
+smooths the mean contrasts with \code{\link{functional_curves}}; \code{"plot"} fits a GAM to
+the severity of the plots and takes the difference between the curves of the reference and
+of each treatment. See the section on the plot-level model.}
+
+\item{persistence_rule}{How the persistence of observed and smoothed curves treats the
+intervals in which the threshold is crossed: \code{"complete"} (default) leaves them out,
+\code{"linear"} counts their part above the threshold. See \code{\link{functional_summary}}.
+The fitted curves of \code{curve_model = "plot"} always use \code{"linear"}.}
+
+\item{conf_level}{Confidence level of the bands and intervals of \code{curve_model = "plot"}.}
+
+\item{n_draws}{Number of draws from the distribution of the coefficients used for the bands
+and intervals of \code{curve_model = "plot"}.}
+
+\item{seed}{Seed of these draws, or \code{NULL} to use the current random stream. The random
+stream of the session is restored afterwards.}
+
 \item{...}{Additional arguments passed to \code{\link{functional_contrast}} and
-\code{\link{functional_curves}}.}
+\code{\link{functional_curves}}. With \code{curve_model = "plot"} only \code{k_smooth} (basis
+dimension over time, default 10) and \code{grid_n} (points of the prediction grid, default
+140) are accepted.}
 }
 \value{
 A list of class \code{"functional_suppression_profiles"} containing:
@@ -167,6 +192,31 @@ and mean functional rank. Functional profiles are defined from distances among s
 suppression trajectories, whereas mean rank summarizes the overall performance across
 functional suppression metrics.
 }
+\section{Plot-level model}{
+
+With \code{curve_model = "plot"}, severity is modelled by \code{\link[mgcv]{gam}} (Gaussian,
+REML) with one smooth over time per treatment, including the reference, and random intercepts
+for blocks and plots. The suppression curve is the difference between two fitted curves, so it
+can be negative and its uncertainty reflects the replication in the trial. It needs
+\code{block} or \code{plot_id}, at least two plots per treatment and four assessment times.
+It is available for one trial or with \code{by_environment = TRUE}.
+
+\code{summary}, \code{classification}, the ranking, the distances and, by default,
+\code{summary_table} then describe the fitted curves. Negative suppression is kept in the
+protected area and in the centroid, for the observed curves as well
+(\code{curve_source = "observed"}). \code{summary_table} gains lower and upper limits for the
+protected area, persistence and centroid, and \code{dsp_curves$curves} the pointwise limits
+\code{mu_lower} and \code{mu_upper}. The limits come from simulated coefficients and include the
+uncertainty of the smoothing parameters. No interval is given for the maximum, whose intervals
+were too narrow in simulations, nor for the centroid when the interval of the protected area
+includes zero. The intervals describe each treatment separately; overlapping or separate
+intervals are not a test of the difference between treatments.
+
+The model assumes constant residual variance and independent errors within plots over time. A
+warning is given when the residuals vary clearly more at high severity; the intervals are then
+approximate.
+}
+
 \section{Conventional outcomes and statistical inference}{
 
 AUDPC (trapezoidal rule, actual assessment times) and final severity are computed for each

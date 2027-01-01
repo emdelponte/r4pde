@@ -80,8 +80,46 @@
 #'   column \code{outcome} tells \code{"audpc"} (assumed when absent) from
 #'   \code{"final_severity"}. With \code{by_environment = TRUE} it also needs the
 #'   environment column.
+#' @param curve_model Model of the smoothed suppression curves: \code{"contrast"} (default)
+#'   smooths the mean contrasts with \code{\link{functional_curves}}; \code{"plot"} fits a GAM to
+#'   the severity of the plots and takes the difference between the curves of the reference and
+#'   of each treatment. See the section on the plot-level model.
+#' @param persistence_rule How the persistence of observed and smoothed curves treats the
+#'   intervals in which the threshold is crossed: \code{"complete"} (default) leaves them out,
+#'   \code{"linear"} counts their part above the threshold. See \code{\link{functional_summary}}.
+#'   The fitted curves of \code{curve_model = "plot"} always use \code{"linear"}.
+#' @param conf_level Confidence level of the bands and intervals of \code{curve_model = "plot"}.
+#' @param n_draws Number of draws from the distribution of the coefficients used for the bands
+#'   and intervals of \code{curve_model = "plot"}.
+#' @param seed Seed of these draws, or \code{NULL} to use the current random stream. The random
+#'   stream of the session is restored afterwards.
 #' @param ... Additional arguments passed to \code{\link{functional_contrast}} and
-#'   \code{\link{functional_curves}}.
+#'   \code{\link{functional_curves}}. With \code{curve_model = "plot"} only \code{k_smooth} (basis
+#'   dimension over time, default 10) and \code{grid_n} (points of the prediction grid, default
+#'   140) are accepted.
+#'
+#' @section Plot-level model:
+#' With \code{curve_model = "plot"}, severity is modelled by \code{\link[mgcv]{gam}} (Gaussian,
+#' REML) with one smooth over time per treatment, including the reference, and random intercepts
+#' for blocks and plots. The suppression curve is the difference between two fitted curves, so it
+#' can be negative and its uncertainty reflects the replication in the trial. It needs
+#' \code{block} or \code{plot_id}, at least two plots per treatment and four assessment times.
+#' It is available for one trial or with \code{by_environment = TRUE}.
+#'
+#' \code{summary}, \code{classification}, the ranking, the distances and, by default,
+#' \code{summary_table} then describe the fitted curves. Negative suppression is kept in the
+#' protected area and in the centroid, for the observed curves as well
+#' (\code{curve_source = "observed"}). \code{summary_table} gains lower and upper limits for the
+#' protected area, persistence and centroid, and \code{dsp_curves$curves} the pointwise limits
+#' \code{mu_lower} and \code{mu_upper}. The limits come from simulated coefficients and include the
+#' uncertainty of the smoothing parameters. No interval is given for the maximum, whose intervals
+#' were too narrow in simulations, nor for the centroid when the interval of the protected area
+#' includes zero. The intervals describe each treatment separately; overlapping or separate
+#' intervals are not a test of the difference between treatments.
+#'
+#' The model assumes constant residual variance and independent errors within plots over time. A
+#' warning is given when the residuals vary clearly more at high severity; the intervals are then
+#' approximate.
 #'
 #' @section Conventional outcomes and statistical inference:
 #' AUDPC (trapezoidal rule, actual assessment times) and final severity are computed for each
@@ -189,6 +227,11 @@ functional_suppression_profiles <- function(
     design = NULL,
     alpha = 0.05,
     comparisons = NULL,
+    curve_model = c("contrast", "plot"),
+    persistence_rule = c("complete", "linear"),
+    conf_level = 0.95,
+    n_draws = 1000,
+    seed = 1,
     ...
 ) {
   
@@ -206,6 +249,12 @@ functional_suppression_profiles <- function(
 
   ge_term <- match.arg(ge_term)
   inference <- match.arg(inference)
+  curve_model <- match.arg(curve_model)
+  persistence_rule <- match.arg(persistence_rule)
+  if (curve_model == "plot") {
+    .dsp_check_plot_model(list(...), block, plot_id, environment, by_environment,
+                          conf_level, n_draws)
+  }
   rank_spec <- .dsp_rank_spec(metrics, rank_metrics, rank_direction)
   if (!is.character(treatment) || length(treatment) != 1L || !treatment %in% names(data)) {
     stop(sprintf("Treatment column '%s' not found in data.", treatment))
@@ -257,6 +306,11 @@ functional_suppression_profiles <- function(
         comparisons = if (is.data.frame(comparisons)) {
           comparisons[as.character(comparisons[[environment]]) == env_level, , drop = FALSE]
         } else comparisons,
+        curve_model = curve_model,
+        persistence_rule = persistence_rule,
+        conf_level = conf_level,
+        n_draws = n_draws,
+        seed = seed,
         ...
       )
     })
@@ -298,7 +352,12 @@ functional_suppression_profiles <- function(
 
   # Step 2: Functional curves for DSP
   # functional_curves uses character variables for column names
-  dsp_curves <- functional_curves(
+  dsp_curves <- if (curve_model == "plot") .dsp_plot_curves(
+    data = data, reference = reference, time = time, response = response,
+    treatment = treatment, block = block, plot_id = plot_id, trts = trt_order,
+    threshold = threshold, severity_scale = conventional$severity_scale,
+    conf_level = conf_level, n_draws = n_draws, seed = seed, ...
+  ) else functional_curves(
     data = contrast,
     time = time,
     response = "DSP",
@@ -428,7 +487,18 @@ functional_suppression_profiles <- function(
       time = time,
       response = "mu",
       treatment = treatment,
-      threshold = threshold
+      threshold = threshold,
+      persistence_rule = persistence_rule
+    )
+  } else if (curve_model == "plot") {
+    summary_df <- functional_summary(
+      object = .dsp_response_curves(dsp_curves, contrast),
+      time = time,
+      response = "mu",
+      treatment = treatment,
+      threshold = threshold,
+      positive_only = FALSE,
+      persistence_rule = "linear"
     )
   } else {
     summary_df <- functional_summary(
@@ -436,7 +506,8 @@ functional_suppression_profiles <- function(
       time = time,
       response = "DSP",
       treatment = treatment,
-      threshold = threshold
+      threshold = threshold,
+      persistence_rule = persistence_rule
     )
   }
   
@@ -533,6 +604,9 @@ functional_suppression_profiles <- function(
         rank_higher = rank_spec$higher,
         block = block,
         plot_id = plot_id,
+        curve_model = curve_model,
+        persistence_rule = persistence_rule,
+        conf_level = if (curve_model == "plot") conf_level,
         severity_scale = conventional$severity_scale,
         contrast_type = contrast$contrast_type[1]
       ),
@@ -543,4 +617,30 @@ functional_suppression_profiles <- function(
   )
   res$summary_table <- .dsp_table(res, "efficacy", "audpc", .dsp_resolve_source(res, NULL))
   invisible(res)
+}
+
+# Arguments of curve_model = "plot", checked before any model is fitted
+.dsp_check_plot_model <- function(dots, block, plot_id, environment, by_environment,
+                                  conf_level, n_draws) {
+  if (is.null(block) && is.null(plot_id)) {
+    stop("`curve_model = \"plot\"` needs `block` or `plot_id` to identify the plots.", call. = FALSE)
+  }
+  if (!is.null(environment) && !isTRUE(by_environment)) {
+    stop("`curve_model = \"plot\"` analyses one trial at a time; use `by_environment = TRUE` ",
+         "with several environments.", call. = FALSE)
+  }
+  nm <- names(dots)
+  bad <- if (is.null(nm)) rep("unnamed", length(dots)) else
+    ifelse(nm == "", "unnamed", nm)[!nm %in% c("k_smooth", "grid_n")]
+  if (length(bad) > 0) {
+    stop("Argument(s) not used by `curve_model = \"plot\"`: ", paste(bad, collapse = ", "), ".",
+         call. = FALSE)
+  }
+  one <- function(v) is.numeric(v) && length(v) == 1L && is.finite(v)
+  if (!one(conf_level) || conf_level <= 0 || conf_level >= 1) {
+    stop("`conf_level` must be a single number between 0 and 1.", call. = FALSE)
+  }
+  if (!one(n_draws) || n_draws < 100) {
+    stop("`n_draws` must be a single number of at least 100.", call. = FALSE)
+  }
 }

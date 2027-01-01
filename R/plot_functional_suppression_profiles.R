@@ -12,6 +12,9 @@
 #' The heatmap is ordered by the dendrogram to help interpret these functional groups 
 #' using summary metrics.
 #'
+#' The profiles are drawn in the units of the response, such as percentage
+#' points, with pointwise confidence bands for \code{curve_model = "plot"}.
+#'
 #' @return A \code{ggplot} object or a list of \code{ggplot} objects.
 #'
 #' @export
@@ -42,7 +45,10 @@ plot.functional_suppression_profiles <- function(
   
   # Profiles
   p_profiles <- function() {
-    df_smooth <- x$dsp_curves$curves
+    # functional_curves() models a proportion; draw the curves on the scale of
+    # the response, as the observed contrasts
+    df_smooth <- .dsp_response_curves(x$dsp_curves, x$contrast)
+    has_band <- "mu_lower" %in% names(df_smooth)
     df_obs <- x$contrast
     time_var <- x$parameters$time
     trt_var <- x$parameters$treatment
@@ -69,7 +75,15 @@ plot.functional_suppression_profiles <- function(
         color = .data[["profile"]], 
         group = .data[[trt_var]]
       )) +
-      ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+      ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "gray50")
+      if (has_band) {
+        p <- p + ggplot2::geom_ribbon(
+          ggplot2::aes(ymin = .data[["mu_lower"]], ymax = .data[["mu_upper"]],
+                       fill = .data[["profile"]]),
+          alpha = 0.15, color = NA, show.legend = FALSE) +
+          ggplot2::scale_fill_manual(values = x$cluster_palette)
+      }
+      p <- p +
       ggplot2::geom_line(linewidth = 0.8, alpha = 0.85, show.legend = FALSE)
       
     if (requireNamespace("ggrepel", quietly = TRUE)) {

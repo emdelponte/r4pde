@@ -14,6 +14,9 @@
 - `functional_suppression_profiles()` gains `rank_metrics` and `rank_direction` to choose the metrics of the mean functional rank and their preferred direction, for example to keep the centroid as a descriptor only. The default ranking is unchanged.
 - `plot()` for a list of environments gains `environment`, to plot one of them.
 
+- `functional_suppression_profiles()` gains `curve_model = "plot"`, which fits a GAM to the severity of the plots (one smooth per treatment, random intercepts for blocks and plots) and takes the suppression curve as the difference between the reference and each treatment. The curves can be negative, `summary_table` gains intervals for the protected area, persistence and centroid, and `plot(type = "profiles")` draws confidence bands (`conf_level`, `n_draws`, `seed`). The default, `curve_model = "contrast"`, is unchanged.
+- `functional_summary()` and `functional_suppression_profiles()` gain `persistence_rule`. `"linear"` adds the part above the threshold of the intervals that cross it; the default, `"complete"`, keeps the previous definition, which underestimates persistence with sparse assessments. The default is planned to change to `"linear"` in a future version.
+
 ## Breaking changes
 - `get_era5()`: the default of `models` changed from Open-Meteo's `"best_match"` to `"era5_land"` (ERA5-Land, 0.1 degree). Code that did not set `models` now gets ERA5-Land data, so values differ slightly from earlier runs; use `models = "best_match"` to reproduce previous results. `models` must now be one of `"era5_land"`, `"era5"`, `"era5_seamless"` or `"best_match"`.
 
@@ -21,6 +24,7 @@
 - `get_era5()` returns two new columns, `elevation` (elevation used by Open-Meteo for the temperature correction) and `model`, warns when all values for a location are missing (ERA5-Land has no data over water; try `models = "era5"` for coastal points), returns `NA` instead of `-Inf`/`NaN` for days without data, and validates `direction`.
 
 ## Bug fixes
+- `plot()` with `type = "profiles"` (also in `type = "all"`) draws the fitted suppression curves in the units of the response. With severity in percent the curves were drawn as proportions, so the axis was 100 times too small and the observed contrasts of `show_points = TRUE` did not match them. Estimates, distances and profiles are unchanged.
 - `functional_suppression_profiles()` no longer fails when `k` equals the number of treatments (every treatment its own profile): the silhouette, undefined in that case, is returned as `NA`.
 - `AFSD()` works with igraph 3.0.0: the diagonal of the adjacency matrix is ignored (`diag = FALSE`) when building the graph of diseased cells; igraph 3.0.0 counts undirected self-loops twice and rejected the matrix (#10).
 

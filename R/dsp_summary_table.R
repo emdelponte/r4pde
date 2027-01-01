@@ -387,22 +387,31 @@
   percent <- identical(dsp_curves$settings$response_scale, "percent") ||
     (is.finite(dsp_obs) && dsp_obs > 1)
   out <- dsp_curves$curves
-  out[["mu"]] <- out[["mu"]] * (if (percent) 100 else 1)
+  for (v in intersect(c("mu", "mu_lower", "mu_upper"), names(out))) {
+    out[[v]] <- out[[v]] * (if (percent) 100 else 1)
+  }
   out
 }
 
+.dsp_is_plot_model <- function(x) identical(x$parameters$curve_model, "plot")
+
 .dsp_source <- function(x, curve_source) {
   p <- x$parameters
+  rule <- if (is.null(p$persistence_rule)) "complete" else p$persistence_rule
   if (curve_source == "observed") {
     cv <- x$contrast
     val <- "DSP"
-    metrics <- x$summary
+    # with the plot-level model `summary` describes the fitted curves
+    metrics <- if (!.dsp_is_plot_model(x)) x$summary else
+      functional_summary(cv, time = p$time, response = "DSP", treatment = p$treatment,
+                         threshold = p$threshold, positive_only = FALSE,
+                         persistence_rule = rule)
   } else {
     cv <- .dsp_response_curves(x$dsp_curves, x$contrast)
     val <- "mu"
-    metrics <- if (!is.null(p$environment)) x$summary else
+    metrics <- if (!is.null(p$environment) || .dsp_is_plot_model(x)) x$summary else
       functional_summary(cv, time = p$time, response = "mu", treatment = p$treatment,
-                         threshold = p$threshold)
+                         threshold = p$threshold, persistence_rule = rule)
   }
   curves <- data.frame(treatment = as.character(cv[[p$treatment]]),
                        time = as.numeric(cv[[p$time]]), dsp = as.numeric(cv[[val]]),
@@ -415,7 +424,9 @@
 # Observed mean contrasts exist only within one experiment
 .dsp_resolve_source <- function(x, curve_source) {
   pooled <- !is.null(x$parameters$environment)
-  if (is.null(curve_source)) return(if (pooled) "smoothed" else "observed")
+  if (is.null(curve_source)) {
+    return(if (pooled || .dsp_is_plot_model(x)) "smoothed" else "observed")
+  }
   curve_source <- match.arg(curve_source, c("observed", "smoothed"))
   if (pooled && curve_source == "observed") {
     stop("The joint analysis of several environments describes the fitted curves; ",
@@ -485,7 +496,8 @@
 #'   `"observed"` (treatment mean contrasts at the assessment times) or
 #'   `"smoothed"` (curves fitted by [functional_curves()]). The default is
 #'   `"observed"`, except in the joint analysis of several environments, where
-#'   only the fitted curves are available.
+#'   only the fitted curves are available, and with `curve_model = "plot"`,
+#'   where `"smoothed"` are the curves of the plot-level model.
 #' @param environment Name of the environment, for a result of
 #'   `by_environment = TRUE`.
 #'
@@ -511,7 +523,10 @@
 #'   `efficacy`, `statistical_letters`, `protected_area`, `max_suppression`,
 #'   `time_max_suppression`, `persistence`, `persistence_limited`, `centroid`,
 #'   `mean_rank`, `profile`, `audpc_observed`, `final_severity_observed`,
-#'   `efficacy_basis` and `curve_source`.
+#'   `efficacy_basis` and `curve_source`. With `curve_model = "plot"` and the
+#'   smoothed curves, also `protected_area_lower`, `protected_area_upper`,
+#'   `persistence_lower`, `persistence_upper`, `centroid_lower` and
+#'   `centroid_upper`, the limits at the chosen `conf_level`.
 #' @seealso [plot_dsp_summary()], [functional_suppression_profiles()]
 #' @examples
 #' \donttest{
@@ -590,6 +605,11 @@ summary_dsp_table <- function(object, order_by = "efficacy",
     efficacy_basis = efficacy_basis,
     curve_source = curve_source
   )
+  if (.dsp_is_plot_model(x) && curve_source == "smoothed") {
+    iv <- x$dsp_curves$descriptor_intervals
+    i <- match(trts, as.character(iv[[p$treatment]]))
+    for (v in setdiff(names(iv), p$treatment)) tab[[v]] <- iv[[v]][i]
+  }
   # the reference is the baseline of efficacy and of the suppression curves
   tab$efficacy[tab$reference] <- NA_real_
 
