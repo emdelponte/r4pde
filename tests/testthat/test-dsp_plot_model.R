@@ -127,6 +127,29 @@ test_that("the centroid has no interval when the area may be zero", {
   expect_true(is.na(r$centroid_lower) && is.na(r$centroid_upper))
 })
 
+test_that("the centroid has no interval when its limits leave the observation period", {
+  # weak suppression: the area differs from zero, but is close to it in some draws
+  times <- c(0, 7, 14, 21, 35)
+  d <- expand.grid(time = times, rep = 1:4, treatment = c("Control", "Good", "Weak"),
+                   stringsAsFactors = FALSE)
+  d$plot_id <- paste(d$treatment, d$rep)
+  s <- list(Control = rep(0, 5), Good = c(5, 15, 25, 35, 45), Weak = c(0, 2, 4, 8, 12))
+  noise <- function(seed) { set.seed(seed); rnorm(nrow(d), 0, 5) }
+  base <- c(20, 30, 40, 50, 70)[match(d$time, times)] -
+    mapply(function(l, t) s[[l]][match(t, times)], d$treatment, d$time)
+  found <- FALSE
+  for (seed in 1:12) {
+    d$severity <- base + noise(seed)
+    tab <- fit_pm(d, block = "rep", k = 1)$summary_table
+    w <- tab[tab$treatment == "Weak", ]
+    lim <- unlist(tab[c("centroid_lower", "centroid_upper")])
+    expect_true(all(is.na(lim) | (lim >= 0 & lim <= 35)))
+    expect_false(is.na(tab$centroid_lower[tab$treatment == "Good"]))
+    if (w$protected_area_lower > 0 && is.na(w$centroid_lower)) found <- TRUE
+  }
+  expect_true(found)
+})
+
 test_that("results are reproducible and leave the random stream untouched", {
   set.seed(42); u <- runif(1)
   set.seed(42)
