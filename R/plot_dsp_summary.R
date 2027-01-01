@@ -445,9 +445,13 @@ plot_dsp_summary <- function(
     grDevices::dev.off()
     if (cur > 1) grDevices::dev.set(cur)
   })
-  grob <- grid::textGrob(s, gp = grid::gpar(fontsize = size, fontface = face))
+  gp <- grid::gpar(fontsize = size, fontface = face)
+  # one grob per string: a grob with several labels at one position reports the
+  # width of the first only
+  w <- vapply(unique(s), function(z) grid::convertWidth(
+    grid::grobWidth(grid::textGrob(z, gp = gp)), "in", valueOnly = TRUE), 0)
   # allowance for default fonts wider than Helvetica, such as DejaVu Sans
-  1.18 * grid::convertWidth(grid::grobWidth(grob), "in", valueOnly = TRUE)
+  1.18 * max(w)
 }
 
 # Polygons between a trajectory and zero, split where it crosses zero

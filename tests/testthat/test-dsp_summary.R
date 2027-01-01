@@ -321,3 +321,18 @@ test_that("simulated datasets work and legacy calls keep their components", {
   expect_lt(diff(range(g$summary_table$efficacy, na.rm = TRUE)), 5)
   expect_s3_class(plot(g, type = "summary"), "ggplot")
 })
+
+test_that("long treatment names get a column wide enough", {
+  w <- r4pde:::.dsp_text_width
+  expect_equal(w(c("A", "A much longer name"), 10, "bold"), w("A much longer name", 10, "bold"))
+  d <- trial
+  d$trt[d$trt == "A"] <- "Bixafen + prothioconazole + trifloxystrobin"
+  p <- plot(fit(d, block = "block"), type = "summary")
+  lay <- attr(p, "dsp_layout")
+  name <- lay$cells$label[lay$cells$column == "treatment" & lay$cells$row == 1]
+  expect_match(name, "\n")
+  expect_gte(lay$right[["treatment"]] + 1e-8, w(name, 10.5, "bold"))
+  z <- lay$cells[lay$cells$column == "efficacy" & lay$cells$part == "value", ]
+  left <- z$x - vapply(z$label, w, 0, size = 10.5, face = "bold")
+  expect_true(all(left > lay$right[["treatment"]]))
+})
