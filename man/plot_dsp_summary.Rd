@@ -31,7 +31,8 @@ plot_dsp_summary(
   label_width = 28,
   title = NULL,
   subtitle = NULL,
-  caption = NULL,
+  caption = "auto",
+  reference_label = NULL,
   environment = NULL,
   ...
 )
@@ -99,9 +100,16 @@ content needs it.}
 
 \item{title, subtitle}{Optional title and subtitle.}
 
-\item{caption}{\code{NULL} (default) writes a caption with the definitions, the
-source of the curves and the statistical method. Use \code{""} for no caption or
-give your own text.}
+\item{caption}{\code{"auto"} (default) writes a caption with the definitions, the
+source of the curves and the statistical method. \code{NULL} removes the
+caption, for example when this information goes in the figure legend of a
+manuscript; the automatic text stays available in the attribute
+\code{"caption"}. Any other string is used as the caption.}
+
+\item{reference_label}{Label of the reference row. By default a reference
+named \code{"Control"} is shown as \code{"Untreated"}, to avoid confusion with
+disease control, and any other reference keeps its name. The label is used
+only in the figure, not in the numerical table.}
 
 \item{environment}{Name of the environment, for a result of
 \code{by_environment = TRUE}.}
@@ -110,7 +118,8 @@ give your own text.}
 }
 \value{
 A \code{ggplot} object with the attributes \code{"figure_size"} (width and
-height in inches) and \code{"summary_table"} (the table drawn).
+height in inches), \code{"summary_table"} (the table drawn) and \code{"caption"} (the
+automatic caption, as one string).
 }
 \description{
 Draws a table with one row per treatment that combines conventional control

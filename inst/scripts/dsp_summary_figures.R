@@ -57,6 +57,11 @@ make_dsp_summary_figures <- function(out_dir = tempdir(), dpi = 300) {
   )
   save_figure(plot(analyse(equal, k = 3), type = "summary", show_centroid = TRUE,
                    show_final_severity = TRUE), "summary_6_equal_audpc")
+  # Without caption, for a manuscript with its own figure legend
+  save_figure(plot(fsp, type = "summary", caption = NULL), "summary_7_no_caption")
+  p <- plot(fsp, type = "summary", show_centroid = TRUE, caption = NULL)
+  save_figure(p, "summary_8_centroid_no_caption")
+  writeLines(attr(p, "caption"), file.path(out_dir, "summary_caption.txt"))
   utils::write.csv(fsp$summary_table, file.path(out_dir, "summary_table.csv"), row.names = FALSE)
   invisible(fsp)
 }

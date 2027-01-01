@@ -260,7 +260,7 @@ test_that("the figure draws the numerical table and can be saved", {
   expect_equal(as.data.frame(tab), as.data.frame(fsp0$summary_table))
   expect_equal(as.numeric(cells(p, "audpc")), round(tab$audpc, 1))
   expect_equal(as.numeric(cells(p, "max_suppression")), round(tab$max_suppression[1:3], 1))
-  expect_equal(as.numeric(sub("%", "", cells(p, "efficacy")[1:3])), round(tab$efficacy[1:3], 1))
+  expect_equal(as.numeric(cells(p, "efficacy")[1:3]), round(tab$efficacy[1:3], 1))
   size <- attr(p, "figure_size")
   out <- tempfile(fileext = ".pdf")
   expect_no_warning(ggplot2::ggsave(out, p, width = size[[1]], height = size[[2]]))
@@ -335,4 +335,27 @@ test_that("long treatment names get a column wide enough", {
   z <- lay$cells[lay$cells$column == "efficacy" & lay$cells$part == "value", ]
   left <- z$x - vapply(z$label, w, 0, size = 10.5, face = "bold")
   expect_true(all(left > lay$right[["treatment"]]))
+})
+
+test_that("the reference label, heading and caption can be adapted to a manuscript", {
+  p <- plot(fsp0, type = "summary", show_centroid = TRUE, caption = NULL)
+  expect_null(p$labels$caption)
+  expect_true("Efficacy (%)" %in% cells(p, "efficacy", "heading"))
+  expect_length(cells(p, "centroid"), 3)
+  with_cap <- plot(fsp0, type = "summary", show_centroid = TRUE)
+  expect_equal(gsub("\\s+", " ", with_cap$labels$caption), attr(p, "caption"))
+  expect_lt(attr(p, "figure_size")[["height"]], attr(with_cap, "figure_size")[["height"]])
+  expect_equal(plot(fsp0, type = "summary", caption = "Mine")$labels$caption, "Mine")
+
+  d <- trial
+  d$trt[d$trt == "Untreated"] <- "Control"
+  f <- fit(d, block = "block", reference = "Control")
+  p <- plot(f, type = "summary")
+  expect_equal(unname(cells(p, "treatment"))[4], "Untreated")
+  expect_match(attr(p, "caption"), "relative to Untreated")
+  expect_equal(attr(p, "summary_table")$treatment[4], "Control")
+  p <- plot(f, type = "summary", reference_label = "Check")
+  expect_equal(unname(cells(p, "treatment"))[4], "Check")
+  f <- fit(trial, block = "block", reference = "C")
+  expect_equal(unname(cells(plot(f, type = "summary"), "treatment"))[4], "C")
 })

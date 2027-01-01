@@ -38,9 +38,15 @@
 #'   content needs it.
 #' @param label_width Number of characters at which long treatment names wrap.
 #' @param title,subtitle Optional title and subtitle.
-#' @param caption `NULL` (default) writes a caption with the definitions, the
-#'   source of the curves and the statistical method. Use `""` for no caption or
-#'   give your own text.
+#' @param caption `"auto"` (default) writes a caption with the definitions, the
+#'   source of the curves and the statistical method. `NULL` removes the
+#'   caption, for example when this information goes in the figure legend of a
+#'   manuscript; the automatic text stays available in the attribute
+#'   `"caption"`. Any other string is used as the caption.
+#' @param reference_label Label of the reference row. By default a reference
+#'   named `"Control"` is shown as `"Untreated"`, to avoid confusion with
+#'   disease control, and any other reference keeps its name. The label is used
+#'   only in the figure, not in the numerical table.
 #' @param ... Not used; an unknown argument is an error.
 #'
 #' @details
@@ -68,7 +74,8 @@
 #' `"figure_size"` (inches).
 #'
 #' @return A `ggplot` object with the attributes `"figure_size"` (width and
-#'   height in inches) and `"summary_table"` (the table drawn).
+#'   height in inches), `"summary_table"` (the table drawn) and `"caption"` (the
+#'   automatic caption, as one string).
 #' @seealso [summary_dsp_table()], [functional_suppression_profiles()]
 #' @examples
 #' \donttest{
@@ -121,7 +128,8 @@ plot_dsp_summary <- function(
     label_width = 28,
     title = NULL,
     subtitle = NULL,
-    caption = NULL,
+    caption = "auto",
+    reference_label = NULL,
     environment = NULL,
     ...
 ) {
@@ -156,6 +164,15 @@ plot_dsp_summary <- function(
     pal[names(colors)] <- unlist(colors)
   }
   if (color_by == "profile") show_profile <- TRUE
+  if (is.null(reference_label)) {
+    reference_label <- if (tolower(x$reference) == "control" &&
+                           !"untreated" %in% tolower(x$conventional$treatments)) {
+      "Untreated"
+    } else x$reference
+  }
+  if (!is.character(reference_label) || length(reference_label) != 1L || is.na(reference_label)) {
+    stop("`reference_label` must be a single string.", call. = FALSE)
+  }
 
   tab <- .dsp_table(x, order_by, efficacy_basis, curve_source)
   src <- .dsp_source(x, curve_source)$curves
@@ -195,13 +212,12 @@ plot_dsp_summary <- function(
                         align = align, suffix_colour = suffix_colour, space = space)
   }
   add("treatment", "Treatment", "",
-      vapply(tab$treatment, function(z) paste(strwrap(z, label_width), collapse = "\n"), ""),
+      vapply(ifelse(ref, reference_label, tab$treatment), function(z) paste(strwrap(z, label_width), collapse = "\n"), ""),
       bold = TRUE, align = "left")
   if (show_control) {
     eff <- num(tab$efficacy, digits)
-    eff[is.finite(tab$efficacy)] <- paste0(eff[is.finite(tab$efficacy)], "%")
     eff[ref] <- "Ref."
-    add("efficacy", "Control",
+    add("efficacy", "Efficacy (%)",
         if (efficacy_basis == "audpc") "from AUDPC" else "from final severity", eff, bold = TRUE)
   }
   lets <- if (letters_on) tab$statistical_letters
@@ -381,12 +397,11 @@ plot_dsp_summary <- function(
   }
 
   # ---- caption ----
-  if (is.null(caption)) {
-    caption <- .dsp_caption(x, tab, efficacy_basis, curve_source, letters_on, show_control,
-                            show_sparkline, show_persistence && any(limited),
-                            show_mean_rank || order_by == "mean_rank", show_profile,
-                            if (show_sparkline) lim, pp, time_unit)
-  }
+  auto_caption <- .dsp_caption(x, tab, reference_label, efficacy_basis, curve_source, letters_on, show_control,
+                               show_sparkline, show_persistence && any(limited),
+                               show_mean_rank || order_by == "mean_rank", show_profile,
+                               if (show_sparkline) lim, pp, time_unit)
+  if (identical(caption, "auto")) caption <- auto_caption
   wrap <- function(s, size) {
     if (is.null(s) || identical(s, "")) return(NULL)
     chars <- floor(total / (.dsp_text_width("The quick brown fox jumps over the lazy dog.", size, "plain") / 44))
@@ -427,6 +442,7 @@ plot_dsp_summary <- function(
     )
   attr(g, "figure_size") <- c(width = round(total + 0.3, 2), height = round(height, 2))
   attr(g, "summary_table") <- tab
+  attr(g, "caption") <- auto_caption
   attr(g, "dsp_layout") <- list(cells = cell, sparklines = spark, left = left, right = right,
                             limits = if (show_sparkline) lim)
   g
@@ -482,13 +498,13 @@ plot_dsp_summary <- function(
   grDevices::rgb(t(m + (255 - m) * amount), maxColorValue = 255)
 }
 
-.dsp_caption <- function(x, tab, basis, curve_source, letters_on, show_control, show_sparkline,
+.dsp_caption <- function(x, tab, reference_label, basis, curve_source, letters_on, show_control, show_sparkline,
                          limited, rank, profile, lim, pp, time_unit) {
   p <- x$parameters
   what <- if (basis == "audpc") "AUDPC" else "final severity"
   out <- character()
   if (show_control) out <- c(out, sprintf(
-    "Control is the percentage reduction of %s relative to %s.", what, x$reference))
+    "Efficacy is the percentage reduction of %s relative to %s.", what, reference_label))
   if (letters_on) {
     inf <- x$inference
     a <- format(inf$alpha)

@@ -264,7 +264,7 @@ fsp_trial$summary_table[, c("treatment", "audpc", "efficacy", "statistical_lette
                             "max_suppression", "persistence", "centroid", "mean_rank")]
 ```
 
-**How to read it.** Rows are ordered by control efficacy, the percentage reduction of AUDPC relative to the untreated reference, which is always the last row. All miniature profiles share the same time and suppression scales, so heights and timing can be compared between rows. The grey line is zero suppression and the dotted line the persistence threshold; negative suppression is drawn below zero in another colour.
+**How to read it.** Rows are ordered by control efficacy, the percentage reduction of AUDPC relative to the untreated reference, which is always the last row (a reference named "Control" is labelled "Untreated"; see `reference_label`). All miniature profiles share the same time and suppression scales, so heights and timing can be compared between rows. The grey line is zero suppression and the dotted line the persistence threshold; negative suppression is drawn below zero in another colour.
 
 **Conventional and functional columns complement each other.** AUDPC and efficacy say how much disease was avoided in total. The profile, maximum suppression and persistence say how it was avoided. Over the same period and with signed differences, the protected area equals the AUDPC contrast, so it is hidden by default. In the equal-AUDPC example of the previous section, the conventional columns hardly separate the treatments and the functional columns do:
 
@@ -287,6 +287,8 @@ plot(fsp_equal, type = "summary", show_centroid = TRUE)
 **The best timing depends on the context.** An early centroid may be desirable when early infection limits yield, and a late one when late epidemics threaten grain filling. Neither is better in general, so `rank_direction` must be given to rank by centroid.
 
 **Observed and smoothed summaries.** By default the profiles and the descriptors are those of the treatment means at the assessment times. With `curve_source = "smoothed"` both come from the fitted curves. Smoothing reduces noise and gives times between assessments, but it can lower sharp maxima, and the fitted curves cannot be negative. The caption names the source, and the two are never mixed in one figure.
+
+**For a manuscript**, `caption = NULL` removes the caption, and `attr(p, "caption")` returns its text for the figure legend.
 
 ```{r summary-smooth, fig.width = 11, fig.height = 4.3, out.width = "100%", fig.alt = "Summary table drawn from the smoothed suppression curves, with centroid and mean rank"}
 p <- plot(fsp_trial, type = "summary", curve_source = "smoothed",
