@@ -28,7 +28,9 @@ functional_summary(
 
 \item{threshold}{Numeric; minimum suppression threshold for calculating persistence. Default is 0.}
 
-\item{positive_only}{Logical; if \code{TRUE}, negative DSP values are set to 0 before area/centroid calculations. Default is \code{TRUE}.}
+\item{positive_only}{Logical; if \code{TRUE}, negative DSP values are set to 0 before the
+areas and the centroid are calculated. If \code{FALSE}, the areas keep negative values and the
+centroid is that of the positive part of the curve. Default is \code{TRUE}.}
 
 \item{persistence_rule}{How to measure the time above the threshold:
 \code{"complete"} (default) sums the sampling intervals with DSP above the
@@ -46,9 +48,10 @@ A \code{tibble} with one row per group/treatment containing:
 \item \code{persistence}: Total duration where DSP(t) > threshold, as
 defined by \code{persistence_rule}. Gaps below the threshold are not
 counted.
-\item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
-\code{NA} when the net area is zero or negative, or when the ratio falls outside the
-observation period, which can happen with \code{positive_only = FALSE}.
+\item \code{centroid}: Temporal centroid defined as
+\eqn{\int t \cdot DSP^{+}(t) dt / \int DSP^{+}(t) dt}, with \eqn{DSP^{+}(t) = \max[DSP(t), 0]}.
+With \code{positive_only = FALSE} the crossings of zero are located by linear interpolation,
+and the centroid is \code{NA} when \code{DSP} never exceeds \code{threshold}.
 \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.
 \item \code{late_decline_slope}: Slope of DSP(t) in the late period.

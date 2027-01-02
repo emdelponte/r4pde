@@ -203,7 +203,9 @@ trapz_vec_internal <- function(x, y) {
 #'   threshold at both ends; \code{"linear"} also counts the part above the
 #'   threshold of the intervals that cross it, located by linear interpolation.
 #'   With sparse assessments \code{"complete"} underestimates the duration.
-#' @param positive_only Logical; if \code{TRUE}, negative DSP values are set to 0 before area/centroid calculations. Default is \code{TRUE}.
+#' @param positive_only Logical; if \code{TRUE}, negative DSP values are set to 0 before the
+#'   areas and the centroid are calculated. If \code{FALSE}, the areas keep negative values and the
+#'   centroid is that of the positive part of the curve. Default is \code{TRUE}.
 #'
 #' @return A \code{tibble} with one row per group/treatment containing:
 #' \itemize{
@@ -214,9 +216,10 @@ trapz_vec_internal <- function(x, y) {
 #'   \item \code{persistence}: Total duration where DSP(t) > threshold, as
 #'     defined by \code{persistence_rule}. Gaps below the threshold are not
 #'     counted.
-#'   \item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
-#'     \code{NA} when the net area is zero or negative, or when the ratio falls outside the
-#'     observation period, which can happen with \code{positive_only = FALSE}.
+#'   \item \code{centroid}: Temporal centroid defined as
+#'     \eqn{\int t \cdot DSP^{+}(t) dt / \int DSP^{+}(t) dt}, with \eqn{DSP^{+}(t) = \max[DSP(t), 0]}.
+#'     With \code{positive_only = FALSE} the crossings of zero are located by linear interpolation,
+#'     and the centroid is \code{NA} when \code{DSP} never exceeds \code{threshold}.
 #'   \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 #'   \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.
 #'   \item \code{late_decline_slope}: Slope of DSP(t) in the late period.
@@ -292,18 +295,13 @@ functional_summary <- function(
       },
       persistence = time_above_internal(.data[[time]], .data[[response]], threshold,
                                         persistence_rule),
-      centroid = {
+      centroid = if (positive_only) {
         t <- .data[[time]]
-        y <- .data[[response]]
-        y_val <- if (positive_only) pmax(y, 0) else y
-        num <- trapz_vec_internal(t, t * y_val)
+        y_val <- pmax(.data[[response]], 0)
         den <- trapz_vec_internal(t, y_val)
-        # A weighted mean time needs a positive net area. When negative values are
-        # kept, areas close to zero can also send the ratio out of the period.
-        cen <- if (is.na(den) || den <= 0) NA_real_ else num / den
-        r <- range(t[!is.na(y)])
-        tol <- 1e-8 * diff(r)
-        if (is.na(cen) || cen < r[1] - tol || cen > r[2] + tol) NA_real_ else cen
+        if (is.na(den) || den <= 0) NA_real_ else trapz_vec_internal(t, t * y_val) / den
+      } else {
+        centroid_positive_internal(.data[[time]], .data[[response]], threshold)
       },
       energy = {
         t <- .data[[time]]
@@ -546,6 +544,34 @@ plot_dsp_rank_heatmap <- function(
 #' this equals the span from the first to the last time point above the
 #' threshold; intervals inside a gap are not counted.
 #' @noRd
+# Centroid of the positive part of each column of S, by the trapezoidal rule, with
+# the zero crossings located by linear interpolation. Negative values are left
+# out because, as weights, they can send the ratio out of the period.
+.dsp_centroid_cols <- function(t, S) {
+  n <- nrow(S)
+  a <- S[-n, , drop = FALSE]
+  b <- S[-1, , drop = FALSE]
+  u <- t[-n]
+  v <- t[-1]
+  w <- ifelse(a * b < 0, pmax(a, b) / abs(a - b), 1) * (v - u)
+  a <- pmax(a, 0)
+  b <- pmax(b, 0)
+  area <- colSums(w * (a + b))
+  out <- colSums(w * (u * a + v * b)) / area
+  out[!is.finite(area) | area <= 0] <- NA_real_
+  out
+}
+
+# Not given when suppression never exceeds the threshold: the timing of a
+# negligible effect is not meaningful.
+centroid_positive_internal <- function(t, y, threshold) {
+  ok <- !is.na(t) & !is.na(y)
+  t <- t[ok]; y <- y[ok]
+  if (length(t) < 2 || max(y) <= threshold) return(NA_real_)
+  o <- order(t)
+  unname(.dsp_centroid_cols(t[o], matrix(y[o])))
+}
+
 time_above_internal <- function(t, y, threshold, rule = "complete") {
   ok <- !is.na(t) & !is.na(y)
   t <- t[ok]; y <- y[ok]

@@ -101,14 +101,10 @@
     band <- apply(S, 1, q)
     area <- .dsp_trapz_cols(grid, S)
     ar <- q(area)
-    # the centroid is a ratio: when the area is close to zero in part of the
-    # draws it is unstable and its limits can leave the observation window.
-    # With a negative area (more disease than in the reference) it is not a
-    # mean time of suppression.
-    ce <- q(.dsp_trapz_cols(grid, grid * S) / area)
-    if (ar[1] <= 0 || ce[1] < lim[1] || ce[2] > lim[2]) {
-      ce <- c(NA_real_, NA_real_)
-    }
+    # centroid of the positive part; no interval when it is not given for the
+    # fitted curve or when the net area may be zero
+    ce <- if (max(s) <= threshold || ar[1] <= 0) c(NA_real_, NA_real_) else
+      q(.dsp_centroid_cols(grid, S))
     pe <- q(.dsp_persistence_cols(grid, S, threshold))
     list(
       curve = tibble::tibble(!!treatment := l, !!time := grid, mu = s / scale,
