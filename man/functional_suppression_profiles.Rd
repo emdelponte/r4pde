@@ -203,16 +203,19 @@ It is available for one trial or with \code{by_environment = TRUE}.
 
 \code{summary}, \code{classification}, the ranking, the distances and, by default,
 \code{summary_table} then describe the fitted curves. Negative suppression is kept in the
-protected area and in the centroid, for the observed curves as well
-(\code{curve_source = "observed"}). \code{summary_table} gains lower and upper limits for the
-protected area, persistence and centroid, and \code{dsp_curves$curves} the pointwise limits
-\code{mu_lower} and \code{mu_upper}. The limits come from simulated coefficients and include the
-uncertainty of the smoothing parameters. No interval is given for the maximum, whose intervals
-were too narrow in simulations, nor for the centroid when the interval of the protected area
-includes zero or is negative, or the limits of the centroid fall outside the observation period, as happens
-when suppression is weak. The centroid itself is \code{NA} when the protected area is zero or
-negative (the treatment did not reduce disease overall) or when it falls outside the
-observation period, and then does not enter the mean rank. The intervals describe each treatment separately; overlapping or separate
+protected area, for the observed curves as well (\code{curve_source = "observed"}). The centroid
+uses only the positive part of the curves, so it is the mean time of positive suppression and
+always falls within the observation period. It is \code{NA}, and does not enter the mean rank,
+when suppression never exceeds \code{threshold}.
+
+\code{summary_table} gains lower and upper limits for the protected area, persistence and
+centroid, and \code{dsp_curves$curves} the pointwise limits \code{mu_lower} and
+\code{mu_upper}. The limits come from simulated coefficients and include the uncertainty of the
+smoothing parameters. No interval is given for the maximum, whose intervals were too narrow in
+simulations, nor for the centroid when it is \code{NA} or when the interval of the protected
+area includes zero or is negative. With four or five assessments the intervals can cover less
+than the nominal level, above all those of the centroid. The intervals describe each treatment
+separately; overlapping or separate
 intervals are not a test of the difference between treatments.
 
 The model assumes constant residual variance and independent errors within plots over time. A

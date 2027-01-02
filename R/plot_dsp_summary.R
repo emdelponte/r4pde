@@ -546,8 +546,11 @@ plot_dsp_summary <- function(
     "A plus sign (+) after persistence: suppression was still above the threshold at the last",
     "assessment, so persistence is limited by the observation period."))
   if (centroid) out <- c(out, paste0(
-    "Centroid: mean time of suppression, weighted by the magnitude of suppression",
-    if (anyNA(tab$centroid[!tab$reference])) "; not given without a net reduction in disease or when it falls outside the observation period", "."))
+    "Centroid: mean time of positive suppression, weighted by its magnitude",
+    if (anyNA(tab$centroid[!tab$reference])) {
+      if (.dsp_is_plot_model(x)) "; not given when suppression does not exceed the threshold" else
+        "; not given without suppression"
+    }, "."))
   if (rank && length(p$rank_metrics) > 0) {
     lab <- gsub("_", " ", p$rank_metrics)
     lab <- paste0(lab, ifelse(p$rank_higher[p$rank_metrics], "", " (lower is better)"))

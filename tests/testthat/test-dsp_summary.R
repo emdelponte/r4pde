@@ -342,7 +342,7 @@ test_that("the reference label, heading and caption can be adapted to a manuscri
   expect_null(p$labels$caption)
   expect_true("Efficacy (%)" %in% cells(p, "efficacy", "heading"))
   expect_length(cells(p, "centroid"), 3)
-  expect_match(attr(p, "caption"), "mean time of suppression, weighted by the magnitude")
+  expect_match(attr(p, "caption"), "mean time of positive suppression, weighted by its magnitude")
   expect_no_match(attr(plot(fsp0, type = "summary"), "caption"), "Centroid")
   expect_match(attr(p, "caption"), "plus sign (+) after persistence", fixed = TRUE)
   with_cap <- plot(fsp0, type = "summary", show_centroid = TRUE)

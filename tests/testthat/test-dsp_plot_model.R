@@ -41,6 +41,16 @@ test_that("the matrix versions agree with the single-curve definitions", {
                apply(S, 2, function(y) r4pde:::time_above_internal(t, y, 4, "linear")))
   expect_equal(r4pde:::.dsp_trapz_cols(t, S),
                apply(S, 2, function(y) r4pde:::trapz_vec_internal(t, y)))
+  # centroid of the positive part, with the crossings of zero added as points
+  by_hand <- apply(S, 2, function(y) {
+    i <- which(head(y, -1) * tail(y, -1) < 0)
+    z <- t[i] + diff(t)[i] * y[i] / (y[i] - y[i + 1])
+    o <- order(c(t, z))
+    x <- c(t, z)[o]
+    p <- pmax(c(y, 0 * z)[o], 0)
+    r4pde:::trapz_vec_internal(x, x * p) / r4pde:::trapz_vec_internal(x, p)
+  })
+  expect_equal(r4pde:::.dsp_centroid_cols(t, S), by_hand)
 })
 
 test_that("the default curve model ignores the new arguments", {
@@ -127,7 +137,7 @@ test_that("the centroid has no interval when the area may be zero", {
   expect_true(is.na(r$centroid_lower) && is.na(r$centroid_upper))
 })
 
-test_that("the centroid has no interval when its limits leave the observation period", {
+test_that("the limits of the centroid stay within the observation period", {
   # weak suppression: the area differs from zero, but is close to it in some draws
   times <- c(0, 7, 14, 21, 35)
   d <- expand.grid(time = times, rep = 1:4, treatment = c("Control", "Good", "Weak"),
@@ -137,7 +147,6 @@ test_that("the centroid has no interval when its limits leave the observation pe
   noise <- function(seed) { set.seed(seed); rnorm(nrow(d), 0, 5) }
   base <- c(20, 30, 40, 50, 70)[match(d$time, times)] -
     mapply(function(l, t) s[[l]][match(t, times)], d$treatment, d$time)
-  found <- FALSE
   for (seed in 1:12) {
     d$severity <- base + noise(seed)
     tab <- fit_pm(d, block = "rep", k = 1)$summary_table
@@ -145,9 +154,8 @@ test_that("the centroid has no interval when its limits leave the observation pe
     lim <- unlist(tab[c("centroid_lower", "centroid_upper")])
     expect_true(all(is.na(lim) | (lim >= 0 & lim <= 35)))
     expect_false(is.na(tab$centroid_lower[tab$treatment == "Good"]))
-    if (w$protected_area_lower > 0 && is.na(w$centroid_lower)) found <- TRUE
+    expect_identical(is.na(w$centroid_lower), w$protected_area_lower <= 0 || is.na(w$centroid))
   }
-  expect_true(found)
 })
 
 test_that("results are reproducible and leave the random stream untouched", {
@@ -231,17 +239,23 @@ test_that("the plots accept the plot-level model", {
   expect_output(print(pm), "GAM of plot severities")
 })
 
-test_that("the centroid needs a positive net area and stays within the observation period", {
-  cen <- function(y, ...) functional_summary(
-    data.frame(time = c(0, 10, 20, 30), treatment = "A", DSP = y), ...)$centroid
-  # more disease than in the reference, and no net effect
+test_that("the centroid describes the positive part of the curve", {
+  cen <- function(y, t = c(0, 10, 20, 30), ...) functional_summary(
+    data.frame(time = t, treatment = "A", DSP = y), ...)$centroid
+  # -5 for 10 days, then +6 for 10 days: with negative weights the ratio would be 65
+  expect_equal(cen(c(-5, -5, 6, 6), c(0, 10, 10 + 1e-9, 20), positive_only = FALSE), 15,
+               tolerance = 1e-6)
+  # negative net area, with a period of suppression
+  expect_equal(cen(c(0, 5, -5, -20), positive_only = FALSE), 10)
+  # no suppression, or none above the threshold
   expect_true(is.na(cen(c(0, -5, -10, -10), positive_only = FALSE)))
-  expect_true(is.na(cen(c(0, 5, -5, 0), positive_only = FALSE)))
-  # positive but small net area: the ratio is -400 / 10 = -40
-  expect_true(is.na(cen(c(0, 6, -5, 0), positive_only = FALSE)))
-  # a brief negative value does not remove a valid centroid
-  expect_equal(cen(c(-1, 5, 10, 5), positive_only = FALSE), 3250 / 170)
-  # suppression only at the last time is at the limit of the period
+  expect_true(is.na(cen(c(0, 3, 4, 2), positive_only = FALSE, threshold = 5)))
+  expect_false(is.na(cen(c(0, 3, 6, 2), positive_only = FALSE, threshold = 5)))
+  # without negative values both settings agree, also with unordered or missing values
+  expect_equal(cen(c(1, 5, 10, 5), positive_only = FALSE), cen(c(1, 5, 10, 5)))
+  expect_equal(cen(c(5, 1, NA, 10), c(10, 0, 15, 20), positive_only = FALSE),
+               cen(c(1, 5, 10), c(0, 10, 20)))
+  # the default is unchanged: negative values are set to zero first
   expect_equal(cen(c(0, 0, 0, 7)), 30)
   expect_equal(cen(c(0, -5, 10, 5)), cen(c(0, 0, 10, 5)))
 })
@@ -263,5 +277,5 @@ test_that("a treatment that increases disease has no centroid", {
   r <- fit$summary_table[fit$summary_table$treatment == "Late suppression", ]
   expect_true(is.na(r$centroid_lower) && is.na(r$centroid_upper))
   p <- plot(fit, type = "summary", show_centroid = TRUE)
-  expect_match(attr(p, "caption"), "not given without a net reduction")
+  expect_match(attr(p, "caption"), "does not exceed the threshold")
 })
