@@ -215,6 +215,8 @@ trapz_vec_internal <- function(x, y) {
 #'     defined by \code{persistence_rule}. Gaps below the threshold are not
 #'     counted.
 #'   \item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
+#'     \code{NA} when the net area is zero or negative, or when the ratio falls outside the
+#'     observation period, which can happen with \code{positive_only = FALSE}.
 #'   \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 #'   \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.
 #'   \item \code{late_decline_slope}: Slope of DSP(t) in the late period.
@@ -296,7 +298,12 @@ functional_summary <- function(
         y_val <- if (positive_only) pmax(y, 0) else y
         num <- trapz_vec_internal(t, t * y_val)
         den <- trapz_vec_internal(t, y_val)
-        if (is.na(den) || den == 0) NA_real_ else num / den
+        # A weighted mean time needs a positive net area. When negative values are
+        # kept, areas close to zero can also send the ratio out of the period.
+        cen <- if (is.na(den) || den <= 0) NA_real_ else num / den
+        r <- range(t[!is.na(y)])
+        tol <- 1e-8 * diff(r)
+        if (is.na(cen) || cen < r[1] - tol || cen > r[2] + tol) NA_real_ else cen
       },
       energy = {
         t <- .data[[time]]

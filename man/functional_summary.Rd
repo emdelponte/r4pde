@@ -47,6 +47,8 @@ A \code{tibble} with one row per group/treatment containing:
 defined by \code{persistence_rule}. Gaps below the threshold are not
 counted.
 \item \code{centroid}: Temporal centroid defined as \eqn{\int t \cdot DSP(t) dt / \int DSP(t) dt}.
+\code{NA} when the net area is zero or negative, or when the ratio falls outside the
+observation period, which can happen with \code{positive_only = FALSE}.
 \item \code{energy}: Integral of \eqn{DSP(t)^2}.
 \item \code{early_area, mid_area, late_area}: Protected area in the first, second, and third tertiles of the time period.
 \item \code{late_decline_slope}: Slope of DSP(t) in the late period.

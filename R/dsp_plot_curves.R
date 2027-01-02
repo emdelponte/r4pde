@@ -102,9 +102,11 @@
     area <- .dsp_trapz_cols(grid, S)
     ar <- q(area)
     # the centroid is a ratio: when the area is close to zero in part of the
-    # draws it is unstable and its limits can leave the observation window
+    # draws it is unstable and its limits can leave the observation window.
+    # With a negative area (more disease than in the reference) it is not a
+    # mean time of suppression.
     ce <- q(.dsp_trapz_cols(grid, grid * S) / area)
-    if ((ar[1] <= 0 && ar[2] >= 0) || ce[1] < lim[1] || ce[2] > lim[2]) {
+    if (ar[1] <= 0 || ce[1] < lim[1] || ce[2] > lim[2]) {
       ce <- c(NA_real_, NA_real_)
     }
     pe <- q(.dsp_persistence_cols(grid, S, threshold))
