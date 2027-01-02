@@ -230,3 +230,38 @@ test_that("the plots accept the plot-level model", {
   expect_s3_class(plot(pm, type = "dendrogram"), "ggplot")
   expect_output(print(pm), "GAM of plot severities")
 })
+
+test_that("the centroid needs a positive net area and stays within the observation period", {
+  cen <- function(y, ...) functional_summary(
+    data.frame(time = c(0, 10, 20, 30), treatment = "A", DSP = y), ...)$centroid
+  # more disease than in the reference, and no net effect
+  expect_true(is.na(cen(c(0, -5, -10, -10), positive_only = FALSE)))
+  expect_true(is.na(cen(c(0, 5, -5, 0), positive_only = FALSE)))
+  # positive but small net area: the ratio is -400 / 10 = -40
+  expect_true(is.na(cen(c(0, 6, -5, 0), positive_only = FALSE)))
+  # a brief negative value does not remove a valid centroid
+  expect_equal(cen(c(-1, 5, 10, 5), positive_only = FALSE), 3250 / 170)
+  # suppression only at the last time is at the limit of the period
+  expect_equal(cen(c(0, 0, 0, 7)), 30)
+  expect_equal(cen(c(0, -5, 10, 5)), cen(c(0, 0, 10, 5)))
+})
+
+test_that("a treatment that increases disease has no centroid", {
+  d <- sim$data
+  worse <- d$treatment == "Late suppression"
+  set.seed(4)
+  d$severity[worse] <- pmin(100, 1.3 * d$y_control[worse] + rnorm(sum(worse), 0, 1.5))
+  fit <- fit_pm(d, block = "rep")
+  for (source in c("smoothed", "observed")) {
+    tab <- summary_dsp_table(fit, curve_source = source)
+    r <- tab[tab$treatment == "Late suppression", ]
+    expect_lt(r$protected_area, 0)
+    expect_true(is.na(r$centroid))
+    expect_false(is.na(r$mean_rank))
+    expect_false(anyNA(tab$centroid[!tab$reference & tab$treatment != "Late suppression"]))
+  }
+  r <- fit$summary_table[fit$summary_table$treatment == "Late suppression", ]
+  expect_true(is.na(r$centroid_lower) && is.na(r$centroid_upper))
+  p <- plot(fit, type = "summary", show_centroid = TRUE)
+  expect_match(attr(p, "caption"), "not given without a net reduction")
+})

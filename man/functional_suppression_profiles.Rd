@@ -209,8 +209,10 @@ protected area, persistence and centroid, and \code{dsp_curves$curves} the point
 \code{mu_lower} and \code{mu_upper}. The limits come from simulated coefficients and include the
 uncertainty of the smoothing parameters. No interval is given for the maximum, whose intervals
 were too narrow in simulations, nor for the centroid when the interval of the protected area
-includes zero or the limits of the centroid fall outside the observation period, as happens
-when suppression is weak. The intervals describe each treatment separately; overlapping or separate
+includes zero or is negative, or the limits of the centroid fall outside the observation period, as happens
+when suppression is weak. The centroid itself is \code{NA} when the protected area is zero or
+negative (the treatment did not reduce disease overall) or when it falls outside the
+observation period, and then does not enter the mean rank. The intervals describe each treatment separately; overlapping or separate
 intervals are not a test of the difference between treatments.
 
 The model assumes constant residual variance and independent errors within plots over time. A
